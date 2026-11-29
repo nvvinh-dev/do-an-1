@@ -17,8 +17,8 @@ import { parseInvoiceListParams, toInvoiceListSearch } from '@/utils/invoiceList
 import { getStatusDisplay } from '@/utils/statusLabels'
 
 /**
- * L8 — Hóa đơn của các hợp đồng trên khu trọ của Chủ trọ (docs/frontend-screens.md mục 6): kỳ mới trước, lọc
- * theo trạng thái, tháng, khu trọ, phân trang. Bộ lọc nằm trên query của URL để mục "Báo thanh toán chờ xác nhận"
+ * L8 — Hóa đơn của các hợp đồng trên khu trọ của Chủ trọ (docs/frontend-screens.md mục 6): kỳ mới trước hoặc cần
+ * thu trước (`sortBy=urgency`), lọc theo trạng thái, tháng, khu trọ, phân trang. Bộ lọc nằm trên query của URL để mục "Báo thanh toán chờ xác nhận"
  * ở L1 dẫn thẳng tới `?status=ChoXacNhan`, và quay lại từ chi tiết vẫn giữ chỗ đang xem.
  */
 export default function LandlordInvoiceListPage() {
@@ -39,10 +39,10 @@ export default function LandlordInvoiceListPage() {
     <section className="flex flex-col gap-6">
       <PageHeader
         title="Hóa đơn"
-        description="Hóa đơn của các hợp đồng trên khu trọ của bạn, kỳ mới xếp trước. Lập hóa đơn mới ở trang chi tiết hợp đồng."
+        description="Hóa đơn của các hợp đồng trên khu trọ của bạn. Lập hóa đơn mới ở trang chi tiết hợp đồng."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Field>
           <FieldLabel htmlFor="invoiceStatusFilter">Trạng thái</FieldLabel>
           <NativeSelect
@@ -91,6 +91,21 @@ export default function LandlordInvoiceListPage() {
             ))}
           </NativeSelect>
         </Field>
+
+        <Field>
+          <FieldLabel htmlFor="invoiceSortBy">Sắp xếp</FieldLabel>
+          <NativeSelect
+            id="invoiceSortBy"
+            className="w-full"
+            value={filters.sortBy ?? ''}
+            onChange={(event) =>
+              setFilters({ ...filters, sortBy: event.target.value === 'urgency' ? 'urgency' : undefined })
+            }
+          >
+            <NativeSelectOption value="">Kỳ mới trước</NativeSelectOption>
+            <NativeSelectOption value="urgency">Cần thu trước</NativeSelectOption>
+          </NativeSelect>
+        </Field>
       </div>
 
       {listQuery.isPending ? (
@@ -108,7 +123,8 @@ export default function LandlordInvoiceListPage() {
               hasFilter={hasFilter}
               isPastLastPage={page > 1 && listQuery.data.totalItems > 0}
               firstPageSearch={new URLSearchParams(toInvoiceListSearch(filters)).toString()}
-              onClearFilters={() => setFilters({})}
+              // Sắp xếp không phải bộ lọc nên giữ nguyên khi xóa bộ lọc.
+              onClearFilters={() => setFilters({ sortBy: filters.sortBy })}
               emptyDescription="Mở một hợp đồng đang hiệu lực và bấm Lập hóa đơn kỳ tiếp để chốt chỉ số, lập hóa đơn đầu tiên."
               emptyAction={
                 <Button asChild variant="outline">

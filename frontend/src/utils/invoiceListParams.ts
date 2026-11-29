@@ -15,6 +15,10 @@ function parseMonth(value: string | null): string | undefined {
   return value !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : undefined
 }
 
+function parseSortBy(value: string | null): InvoiceListParams['sortBy'] {
+  return value === 'urgency' ? value : undefined
+}
+
 function parsePositiveInteger(value: string | null): number | undefined {
   const number = Number(value)
   return value !== null && Number.isInteger(number) && number > 0 ? number : undefined
@@ -25,8 +29,9 @@ function parsePositiveInteger(value: string | null): number | undefined {
  * (`?type=ThanhLy&status=ChoNguoiThueXacNhan`) dẫn thẳng tới đúng danh sách, và quay lại từ chi tiết giữ chỗ đang
  * xem. Giá trị lạ (gõ tay, đường dẫn cũ) thì coi như không lọc, không gửi lên server để nhận `400`.
  *
- * Mỗi vai trò chỉ đọc bộ lọc mà màn của mình có ô nhập — L8: trạng thái, tháng, khu trọ; T5: loại, trạng thái —
- * để danh sách không bị lọc ngầm theo một khóa trên URL mà người dùng không thấy và không bỏ được.
+ * Mỗi vai trò chỉ đọc bộ lọc mà màn của mình có ô nhập — L8: trạng thái, tháng, khu trọ, sắp xếp; T5: loại, trạng
+ * thái — để danh sách không bị lọc ngầm theo một khóa trên URL mà người dùng không thấy và không bỏ được. T5 luôn xếp
+ * hóa đơn cần trả lên đầu nên không đọc `sortBy` từ URL; màn tự gửi khi gọi API.
  */
 export function parseInvoiceListParams(
   searchParams: URLSearchParams,
@@ -39,6 +44,7 @@ export function parseInvoiceListParams(
       status,
       month: parseMonth(searchParams.get('month')),
       propertyId: parsePositiveInteger(searchParams.get('propertyId')),
+      sortBy: parseSortBy(searchParams.get('sortBy')),
       page,
     }
   }
@@ -52,5 +58,6 @@ export function toInvoiceListSearch(filters: Omit<InvoiceListParams, 'page'>): R
   if (filters.type) search.type = filters.type
   if (filters.month) search.month = filters.month
   if (filters.propertyId !== undefined) search.propertyId = String(filters.propertyId)
+  if (filters.sortBy) search.sortBy = filters.sortBy
   return search
 }
