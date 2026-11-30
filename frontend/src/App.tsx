@@ -43,6 +43,8 @@ import SearchPage from '@/pages/public/SearchPage'
 import AccountPage from '@/pages/shared/AccountPage'
 import NotificationsPage from '@/pages/shared/NotificationsPage'
 import LandlordApplicationPage from '@/pages/tenant/LandlordApplicationPage'
+import MockGatewayPage from '@/pages/tenant/MockGatewayPage'
+import PaymentResultPage from '@/pages/tenant/PaymentResultPage'
 import ReportMaintenanceRequestPage from '@/pages/tenant/ReportMaintenanceRequestPage'
 import RoommateInvitationsPage from '@/pages/tenant/RoommateInvitationsPage'
 import RoommateMatchesPage from '@/pages/tenant/RoommateMatchesPage'
@@ -135,6 +137,7 @@ const routes: RouteObject[] = [
               { path: 'contracts/:id', element: <TenantContractDetailPage /> },
               { path: 'invoices', element: <TenantInvoiceListPage /> },
               { path: 'invoices/:id', element: <TenantInvoiceDetailPage /> },
+              { path: 'payments/:code', element: <PaymentResultPage /> },
               { path: 'maintenance-requests', element: <TenantMaintenanceRequestListPage /> },
               { path: 'maintenance-requests/new', element: <ReportMaintenanceRequestPage /> },
               { path: 'maintenance-requests/:id', element: <TenantMaintenanceRequestDetailPage /> },
@@ -146,6 +149,18 @@ const routes: RouteObject[] = [
           },
         ],
       },
+    ],
+  },
+
+  // T11 cổng thanh toán giả lập: chỉ Tenant như `/tenant/*`, nhưng không có `TenantLayout` vì trang đóng vai cổng
+  // của bên thứ ba (docs/frontend-screens.md mục 1, 5).
+  {
+    path: '/mock-gateway',
+    element: <ProtectedRoute roles={['Tenant']} />,
+    errorElement: <RouteErrorFallback />,
+    children: [
+      { path: ':code', element: <MockGatewayPage /> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
 
