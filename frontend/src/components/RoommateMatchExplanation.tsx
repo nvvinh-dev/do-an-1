@@ -19,7 +19,7 @@ interface RoommateMatchExplanationProps {
  * - `409` (người gọi vừa có hợp đồng Đang hiệu lực, vừa xóa hồ sơ, hoặc hai hồ sơ không còn qua lọc cứng —
  *   docs/api-design.md mục 15): hiện `detail` thay cho đoạn giải thích và tải lại dữ liệu ở ghép, vì trạng
  *   thái đã đổi ở nơi khác (docs/frontend-screens.md mục 1).
- * - `429`: hiện `detail` kèm thời gian chờ.
+ * - `429`: hiện `detail` kèm thời gian chờ và nút "Thử lại".
  * - `503` (AI lỗi, hết hạn mức) và lỗi khác: ẩn cả phần giải thích.
  */
 export default function RoommateMatchExplanation({ profileId }: RoommateMatchExplanationProps) {
@@ -35,7 +35,18 @@ export default function RoommateMatchExplanation({ profileId }: RoommateMatchExp
   }, [errorStatus, queryClient])
 
   if (query.isError) {
-    return errorStatus === 409 || errorStatus === 429 ? <ApiErrorAlert error={query.error} /> : null
+    if (errorStatus === 429) {
+      // Hết thời gian chờ thì bấm lại được mà không phải tải lại trang.
+      return (
+        <div className="flex flex-col gap-2">
+          <ApiErrorAlert error={query.error} />
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void query.refetch()}>
+            Thử lại
+          </Button>
+        </div>
+      )
+    }
+    return errorStatus === 409 ? <ApiErrorAlert error={query.error} /> : null
   }
 
   if (!requested) {

@@ -30,6 +30,8 @@ export default function NaturalRoomSearchBox({ params, currentSearch, onApply }:
   const [query, setQuery] = useState('')
   // Các ý chưa lọc được của lần hỏi gần nhất, kèm query URL mà lần hỏi đó điền vào.
   const [unsupported, setUnsupported] = useState<{ search: string; items: string[] } | null>(null)
+  // Query URL lúc gửi câu hỏi; lỗi chỉ hiện khi người dùng chưa đổi bộ lọc sau đó.
+  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null)
   const interpret = useInterpretRoomSearch()
 
   const trimmed = query.trim()
@@ -40,6 +42,7 @@ export default function NaturalRoomSearchBox({ params, currentSearch, onApply }:
     if (!canSend) {
       return
     }
+    setSubmittedSearch(currentSearch)
     interpret.mutate(trimmed, {
       onSuccess: ({ filters, unsupported: items }) => {
         const next = fromInterpretedRoomSearchFilters(filters, params)
@@ -51,6 +54,7 @@ export default function NaturalRoomSearchBox({ params, currentSearch, onApply }:
 
   // Người dùng sửa bộ lọc sau đó thì dòng này không còn đúng với kết quả đang xem.
   const shownUnsupported = unsupported && unsupported.search === currentSearch ? unsupported.items : []
+  const showError = interpret.isError && submittedSearch === currentSearch
 
   return (
     <form
@@ -82,7 +86,7 @@ export default function NaturalRoomSearchBox({ params, currentSearch, onApply }:
         </FieldDescription>
       </Field>
 
-      {interpret.isError && <ApiErrorAlert error={interpret.error} trust503Detail />}
+      {showError && <ApiErrorAlert error={interpret.error} trust503Detail />}
 
       {!interpret.isError && shownUnsupported.length > 0 && (
         <Alert>
