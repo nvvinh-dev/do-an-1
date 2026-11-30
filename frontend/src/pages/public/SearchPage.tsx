@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import MoneyText from '@/components/MoneyText'
+import NaturalRoomSearchBox from '@/components/NaturalRoomSearchBox'
 import PageHeader from '@/components/PageHeader'
 import PropertyCoverImage from '@/components/PropertyCoverImage'
 import RoomSearchFilterForm from '@/components/RoomSearchFilterForm'
@@ -22,6 +23,7 @@ import {
 } from '@/components/ui/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAmenities } from '@/hooks/useAmenities'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useLocations } from '@/hooks/useLocations'
 import { useRoomSearch } from '@/hooks/useRoomSearch'
 import { cn } from '@/lib/utils'
@@ -51,13 +53,15 @@ const SORT_OPTIONS = [
 /**
  * P1 — Tìm phòng, trang chủ (docs/frontend-screens.md mục 2). Bộ lọc, sắp xếp và trang nằm trên query
  * của URL, trùng tên tham số của `GET /rooms/search`: tải lại, quay lại hay chia sẻ đường dẫn vẫn
- * giữ đúng kết quả. Dưới `lg` bộ lọc gập lại sau nút "Bộ lọc" để kết quả lên đầu.
+ * giữ đúng kết quả. Dưới `lg` bộ lọc gập lại sau nút "Bộ lọc" để kết quả lên đầu. Người đã đăng nhập thấy
+ * thêm ô "Tìm bằng câu hỏi" (Phase 2), điền bộ lọc vào URL như khi bấm Tìm ở form.
  */
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const params = parseRoomSearchParams(searchParams)
   const searchQuery = useRoomSearch(params)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const { data: user } = useCurrentUser()
   const activeFilterCount = countActiveRoomSearchFilters(params)
 
   const applyParams = (next: RoomSearchParams) => setSearchParams(toRoomSearchQuery(next))
@@ -67,6 +71,10 @@ export default function SearchPage() {
   return (
     <section className="flex flex-col gap-6">
       <PageHeader title="Tìm phòng trọ" description="Lọc theo khu vực, giá, diện tích và tiện ích bạn cần." />
+
+      {user && (
+        <NaturalRoomSearchBox params={params} currentSearch={searchParams.toString()} onApply={applyParams} />
+      )}
 
       {/* Dưới `lg` xếp một cột: thanh công cụ (có nút "Bộ lọc") → bộ lọc khi mở → kết quả. Từ `lg` bộ lọc
           là cột trái chiếm cả hai hàng, thanh công cụ và kết quả ở cột phải. */}

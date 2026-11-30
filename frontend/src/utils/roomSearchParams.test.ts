@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   countActiveRoomSearchFilters,
+  fromInterpretedRoomSearchFilters,
   fromRoomSearchFormValues,
   getRoomSearchErrorMessages,
   isRangeValid,
@@ -212,5 +213,65 @@ describe('kiểm tra ô bộ lọc', () => {
     expect(isRangeValid(undefined, 5)).toBe(true)
     expect(isRangeValid(5, 5)).toBe(true)
     expect(isRangeValid(6, 5)).toBe(false)
+  })
+})
+
+describe('fromInterpretedRoomSearchFilters', () => {
+  const noSort = { sortBy: undefined, sortDirection: undefined }
+
+  it('câu "phòng dưới 3 triệu ở Linh Xuân có gác lửng" ra đúng bộ lọc, về trang 1', () => {
+    const params = fromInterpretedRoomSearchFilters(
+      { maxPrice: 3_000_000, city: 'Thành phố Hồ Chí Minh', ward: 'Phường Linh Xuân', amenityIds: [4] },
+      noSort,
+    )
+    expect(params).toEqual({
+      city: 'Thành phố Hồ Chí Minh',
+      ward: 'Phường Linh Xuân',
+      minPrice: undefined,
+      maxPrice: 3_000_000,
+      minArea: undefined,
+      maxArea: undefined,
+      minOccupants: undefined,
+      amenityIds: [4],
+      sortBy: undefined,
+      sortDirection: undefined,
+      page: 1,
+    })
+    expect(toRoomSearchQuery(params).toString()).toBe(
+      'city=Th%C3%A0nh+ph%E1%BB%91+H%E1%BB%93+Ch%C3%AD+Minh&ward=Ph%C6%B0%E1%BB%9Dng+Linh+Xu%C3%A2n&maxPrice=3000000&amenityIds=4',
+    )
+  })
+
+  it('câu hỏi không nói cách sắp xếp thì giữ cách đang chọn', () => {
+    const params = fromInterpretedRoomSearchFilters({ minArea: 20 }, { sortBy: 'price', sortDirection: 'desc' })
+    expect(params.sortBy).toBe('price')
+    expect(params.sortDirection).toBe('desc')
+    expect(params.minArea).toBe(20)
+  })
+
+  it('câu hỏi có sắp xếp thì dùng sắp xếp của câu hỏi', () => {
+    const params = fromInterpretedRoomSearchFilters(
+      { sortBy: 'area', sortDirection: 'asc' },
+      { sortBy: 'price', sortDirection: 'desc' },
+    )
+    expect(params.sortBy).toBe('area')
+    expect(params.sortDirection).toBe('asc')
+  })
+
+  it('giá trị lạ bị bỏ: sắp xếp sai giữ cách đang chọn, phường thiếu tỉnh, mã tiện ích trùng hoặc âm', () => {
+    const params = fromInterpretedRoomSearchFilters(
+      { sortBy: 'distance', ward: 'Phường Linh Xuân', amenityIds: [2, 2, -1, 3] },
+      { sortBy: 'area', sortDirection: 'desc' },
+    )
+    expect(params.sortBy).toBe('area')
+    expect(params.sortDirection).toBe('desc')
+    expect(params.city).toBeUndefined()
+    expect(params.ward).toBeUndefined()
+    expect(params.amenityIds).toEqual([2, 3])
+  })
+
+  it('bộ lọc cũ không còn khi câu hỏi không nhắc tới', () => {
+    const params = fromInterpretedRoomSearchFilters({ minOccupants: 2 }, noSort)
+    expect(countActiveRoomSearchFilters(params)).toBe(1)
   })
 })

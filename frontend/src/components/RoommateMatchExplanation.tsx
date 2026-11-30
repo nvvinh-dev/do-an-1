@@ -1,14 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import ApiErrorAlert from '@/components/ApiErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { roommateQueryKey } from '@/hooks/useMyRoommateProfile'
 import { useRoommateMatchExplanation } from '@/hooks/useRoommateMatchExplanation'
-
-/**
- * Bật khi backend có `GET /roommate-profiles/{id}/match-explanation` (FR-120). Phần AI giữ hay cắt theo
- * mốc 26/11 ở docs/ke-hoach.md mục 4; tới lúc đó nút "Vì sao phù hợp?" chưa hiện, điểm vẫn hiện đủ.
- */
-export const ROOMMATE_MATCH_EXPLANATION_ENABLED = false
+import { getApiErrorInfo } from '@/lib/apiError'
 
 interface RoommateMatchExplanationProps {
   profileId: number
@@ -16,14 +14,39 @@ interface RoommateMatchExplanationProps {
 
 /**
  * Nút "Vì sao phù hợp?" và đoạn giải thích của một ứng viên (T8). Giải thích chỉ để tham khảo, không đổi
- * điểm. Lỗi bất kỳ (`503` khi AI lỗi hoặc hết hạn mức) thì ẩn cả phần này, điểm vẫn hiện (FR-120).
+ * điểm; điểm luôn hiện đủ dù phần này lỗi (FR-120, BR-20).
+ *
+ * - `409` (người gọi vừa có hợp đồng Đang hiệu lực, vừa xóa hồ sơ, hoặc hai hồ sơ không còn qua lọc cứng —
+ *   docs/api-design.md mục 15): hiện `detail` thay cho đoạn giải thích và tải lại dữ liệu ở ghép, vì trạng
+ *   thái đã đổi ở nơi khác (docs/frontend-screens.md mục 1).
+ * - `429`: hiện `detail` kèm thời gian chờ và nút "Thử lại".
+ * - `503` (AI lỗi, hết hạn mức) và lỗi khác: ẩn cả phần giải thích.
  */
 export default function RoommateMatchExplanation({ profileId }: RoommateMatchExplanationProps) {
   const [requested, setRequested] = useState(false)
   const query = useRoommateMatchExplanation(profileId, requested)
+  const queryClient = useQueryClient()
+  const errorStatus = query.isError ? getApiErrorInfo(query.error).status : null
 
-  if (!ROOMMATE_MATCH_EXPLANATION_ENABLED || query.isError) {
-    return null
+  useEffect(() => {
+    if (errorStatus === 409) {
+      void queryClient.invalidateQueries({ queryKey: roommateQueryKey })
+    }
+  }, [errorStatus, queryClient])
+
+  if (query.isError) {
+    if (errorStatus === 429) {
+      // Hết thời gian chờ thì bấm lại được mà không phải tải lại trang.
+      return (
+        <div className="flex flex-col gap-2">
+          <ApiErrorAlert error={query.error} />
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void query.refetch()}>
+            Thử lại
+          </Button>
+        </div>
+      )
+    }
+    return errorStatus === 409 ? <ApiErrorAlert error={query.error} /> : null
   }
 
   if (!requested) {
