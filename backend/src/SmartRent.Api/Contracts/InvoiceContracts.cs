@@ -101,14 +101,21 @@ public record RejectPaymentRequest(string Reason);
 /// Bộ lọc của GET /invoices (api-design mục 9), mọi trường tùy chọn. <see cref="Status"/> lặp lại được
 /// (<c>?status=ChuaThanhToan&amp;status=QuaHan</c>). <see cref="Month"/> dạng <c>YYYY-MM</c>, so với tháng của ngày đầu kỳ.
 /// <see cref="PropertyId"/> và <see cref="RoomId"/> chỉ dành cho Chủ trọ; Người thuê gửi lên thì bị bỏ qua.
+/// <see cref="SortBy"/> chỉ nhận <c>urgency</c> (không phân biệt hoa thường): hóa đơn cần trả lên đầu; bỏ trống thì kỳ mới trước.
 /// </summary>
 public record InvoiceListFilter(
     InvoiceStatus[]? Status,
     string? Month,
     long? PropertyId,
     long? RoomId,
-    InvoiceType? Type)
+    InvoiceType? Type,
+    string? SortBy = null)
 {
+    public const string SortByUrgencyValue = "urgency";
+
+    /// <summary>Có gửi <c>sortBy=urgency</c>; giá trị khác validator đã chặn bằng 400.</summary>
+    public bool SortByUrgency => string.Equals(SortBy, SortByUrgencyValue, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Ngày đầu của tháng <c>YYYY-MM</c>; sai dạng thì trả false (validator đã chặn bằng 400).</summary>
     public static bool TryParseMonth(string month, out DateOnly firstDay)
         => DateOnly.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out firstDay);

@@ -48,6 +48,8 @@ export interface InvoiceListParams {
   month?: string
   propertyId?: number
   type?: InvoiceType
+  /** `urgency`: quá hạn trước, rồi còn phải trả theo hạn gần nhất, còn lại kỳ mới trước; bỏ trống thì kỳ mới trước. */
+  sortBy?: 'urgency'
   page?: number
 }
 

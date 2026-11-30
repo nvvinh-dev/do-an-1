@@ -948,7 +948,9 @@ public class InvoiceService
 
         var total = await query.CountAsync(cancellationToken);
 
-        var items = await OrderNewestFirst(query)
+        var ordered = filter.SortByUrgency ? OrderUrgentFirst(query) : OrderNewestFirst(query);
+
+        var items = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(i => new InvoiceListItemResponse(
@@ -1015,6 +1017,33 @@ public class InvoiceService
     /// </summary>
     private static IQueryable<Invoice> OrderNewestFirst(IQueryable<Invoice> invoices)
         => invoices.OrderByDescending(i => i.PeriodStart).ThenByDescending(i => i.Id);
+
+    /// <summary>
+    /// <c>sortBy=urgency</c> (api-design mục 9): quá hạn trước, rồi hóa đơn còn phải trả hoặc chờ xử lý tiền, hai nhóm
+    /// này theo hạn gần nhất (không có hạn đứng cuối nhóm); còn lại kỳ mới trước như <see cref="OrderNewestFirst"/>.
+    /// </summary>
+    private static IQueryable<Invoice> OrderUrgentFirst(IQueryable<Invoice> invoices)
+        // Cột status lưu dạng chữ, sắp theo chữ không ra thứ tự nhóm nên đổi sang số ngay trong câu truy vấn.
+        => invoices
+            .OrderBy(i => i.Status == InvoiceStatus.QuaHan ? 0 : AwaitingPaymentStatuses.Contains(i.Status) ? 1 : 2)
+            // Hai nhóm đầu theo hạn gần nhất; nhóm còn lại không xét hạn. Hóa đơn thiếu hạn đứng sau trong cùng nhóm.
+            .ThenBy(i => i.Status == InvoiceStatus.QuaHan || AwaitingPaymentStatuses.Contains(i.Status)
+                ? i.DueDate == null
+                : false)
+            .ThenBy(i => i.Status == InvoiceStatus.QuaHan || AwaitingPaymentStatuses.Contains(i.Status)
+                ? i.DueDate
+                : null)
+            .ThenByDescending(i => i.PeriodStart)
+            .ThenByDescending(i => i.Id);
+
+    /// <summary>Nhóm thứ hai của <see cref="OrderUrgentFirst"/>: tiền giữa hai bên chưa xong nhưng chưa quá hạn.</summary>
+    private static readonly InvoiceStatus[] AwaitingPaymentStatuses =
+    [
+        InvoiceStatus.ChuaThanhToan,
+        InvoiceStatus.ThanhToanMotPhan,
+        InvoiceStatus.ChoXacNhan,
+        InvoiceStatus.ChoHoanCoc,
+    ];
 
     /// <summary>Hóa đơn thuộc phòng của Chủ trọ, kèm hợp đồng, phòng và khu trọ để ghi nội dung thông báo.</summary>
     private Task<Invoice?> FindOwnedAsync(long landlordUserId, long id, CancellationToken cancellationToken)
