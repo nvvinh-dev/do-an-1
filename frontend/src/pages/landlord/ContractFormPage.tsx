@@ -4,6 +4,7 @@ import { Controller, useFieldArray, useForm, type Control, type FieldPathByValue
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ContractChangeRequestAlert from '@/components/ContractChangeRequestAlert'
 import PageHeader from '@/components/PageHeader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -203,6 +204,7 @@ function EditContractForm({ contract, backLink }: { contract: ContractDetail; ba
       title={`Sửa hợp đồng phòng ${contract.room.code}`}
       description={`${contract.room.propertyName} · Người thuê: ${contract.tenant.fullName}`}
     >
+      <ContractChangeRequestAlert contract={contract} />
       <ContractForm
         defaultValues={getContractFormValues(contract)}
         maxOccupants={roomQuery.data.maxOccupants}

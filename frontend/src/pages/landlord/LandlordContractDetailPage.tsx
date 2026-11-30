@@ -18,6 +18,7 @@ import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import ContractChangeRequestAlert from '@/components/ContractChangeRequestAlert'
 import CountdownText from '@/components/CountdownText'
 import FormDialog, { FormDialogBody } from '@/components/FormDialog'
 import MoneyText from '@/components/MoneyText'
@@ -63,7 +64,6 @@ import type { PaymentMethod } from '@/types/paymentTypes'
 import { normalizeMeterIndex, validateMeterIndex } from '@/utils/contractForm'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
-import { formatDateTime } from '@/utils/formatDateTime'
 import { formatMeterIndex } from '@/utils/formatMeterIndex'
 import { getInvoiceDisplayStatus, isRefundInvoice } from '@/utils/getInvoiceDisplayStatus'
 import { canShowContractInvoices, getLandlordContractActions } from '@/utils/getLandlordContractActions'
@@ -327,6 +327,7 @@ function ContractDetailContent({ contract }: { contract: ContractDetail }) {
           </>
         }
       >
+        <ContractChangeRequestAlert contract={contract} />
         <ContractStatusNotice contract={contract} today={today} now={now} primaryActions={primaryActions} />
 
         {contract.status === 'DaHuy' && <DepositRefundSection contract={contract} refundAction={primaryActions} />}
@@ -464,11 +465,6 @@ function ContractStatusNotice({ contract, today, now, primaryActions }: Contract
     case 'Nhap':
       return (
         <ActionPanel title="Hợp đồng nháp" actions={primaryActions}>
-          {contract.changeRequestReason && contract.changeRequestedAt && (
-            <p className="whitespace-pre-line wrap-anywhere">
-              Người thuê yêu cầu sửa lúc {formatDateTime(contract.changeRequestedAt)}: {contract.changeRequestReason}
-            </p>
-          )}
           <p>Người thuê xem được nhưng chưa đồng ý được. Kiểm tra điều khoản rồi bấm Gửi cho người thuê.</p>
           <HoldDeadline holdExpiresAt={contract.holdExpiresAt} />
         </ActionPanel>
