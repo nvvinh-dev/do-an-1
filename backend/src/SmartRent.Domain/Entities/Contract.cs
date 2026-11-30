@@ -103,10 +103,12 @@ public class Contract
 
     public DateTimeOffset? CancelledAt { get; set; }
 
-    /// <summary>Lý do người thuê yêu cầu sửa ở lần gần nhất (FR-84); lần sau ghi đè lần trước.</summary>
+    /// <summary>
+    /// Lý do người thuê yêu cầu sửa ở lần gần nhất (FR-84); lần sau ghi đè lần trước, Chủ trọ gửi lại thì xóa.
+    /// </summary>
     public string? ChangeRequestReason { get; set; }
 
-    /// <summary>Thời điểm người thuê yêu cầu sửa ở lần gần nhất.</summary>
+    /// <summary>Thời điểm người thuê yêu cầu sửa ở lần gần nhất; xóa cùng lý do khi Chủ trọ gửi lại.</summary>
     public DateTimeOffset? ChangeRequestedAt { get; set; }
 
     public ICollection<ContractServiceFee> ServiceFees { get; set; } = [];
@@ -232,13 +234,18 @@ public class Contract
     /// <summary>FR-84: cùng điều kiện với <see cref="CanConfirmByTenant"/>.</summary>
     public bool CanRequestChanges(DateTimeOffset now) => CanConfirmByTenant(now);
 
-    /// <summary>BP-06: Nháp → Chờ người thuê xác nhận.</summary>
+    /// <summary>
+    /// BP-06: Nháp → Chờ người thuê xác nhận. Gửi lại là khép lượt sửa người thuê yêu cầu (FR-84), nên xóa lý do — để lần
+    /// Chủ trọ tự thu hồi sau đó (FR-102) không hiện lại lý do cũ như một yêu cầu mới.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanSend"/> sai — lỗi lập trình.</exception>
     public void Send(DateTimeOffset now)
     {
         EnsureAllowed(CanSend(now), nameof(Send));
 
         Status = ContractStatus.ChoNguoiThueXacNhan;
+        ChangeRequestReason = null;
+        ChangeRequestedAt = null;
     }
 
     /// <summary>
