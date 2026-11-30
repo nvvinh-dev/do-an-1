@@ -240,6 +240,35 @@ public class ContractTests
         Assert.Equal(ApprovedAt.AddHours(6), contract.ChangeRequestedAt);
     }
 
+    [Fact]
+    public void Send_SauYeuCauSua_XoaLyDo()
+    {
+        // Người thuê yêu cầu sửa lúc 01/10 10:00 UTC; Chủ trọ sửa xong gửi lại lúc 11:00 — lượt sửa đã khép.
+        var contract = NewContract(ContractStatus.ChoNguoiThueXacNhan);
+        contract.RequestChanges("Sai ngày bắt đầu", ApprovedAt.AddHours(2));
+
+        contract.Send(ApprovedAt.AddHours(3));
+
+        Assert.Equal(ContractStatus.ChoNguoiThueXacNhan, contract.Status);
+        Assert.Null(contract.ChangeRequestReason);
+        Assert.Null(contract.ChangeRequestedAt);
+    }
+
+    [Fact]
+    public void Recall_SauKhiDaGuiLai_KhongHienLyDoLuotTruoc()
+    {
+        // Yêu cầu sửa 10:00, Chủ trọ gửi lại 11:00, rồi tự thu hồi lúc 12:00 (FR-102): về Nháp mà không có lý do cũ.
+        var contract = NewContract(ContractStatus.ChoNguoiThueXacNhan);
+        contract.RequestChanges("Sai ngày bắt đầu", ApprovedAt.AddHours(2));
+        contract.Send(ApprovedAt.AddHours(3));
+
+        contract.Recall(ApprovedAt.AddHours(4));
+
+        Assert.Equal(ContractStatus.Nhap, contract.Status);
+        Assert.Null(contract.ChangeRequestReason);
+        Assert.Null(contract.ChangeRequestedAt);
+    }
+
     [Theory]
     [InlineData(ContractStatus.ChoNguoiThueXacNhan, 72, true)]
     [InlineData(ContractStatus.ChoNguoiThueXacNhan, 73, false)]
