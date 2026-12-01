@@ -233,9 +233,9 @@ function PendingActions({ dashboard }: { dashboard: LandlordDashboard }) {
     {
       to: '/landlord/contracts?status=DangThanhLy',
       count: pendingActions.settlementsToPrepare,
-      title: 'Hợp đồng cần lập bảng thanh lý',
-      hint: 'Chốt số cuối, khấu trừ rồi gửi Người thuê',
-      verb: 'Lập',
+      title: 'Hợp đồng cần xử lý thanh lý',
+      hint: 'Lập, gửi hoặc hoàn tất bảng thanh lý',
+      verb: 'Xử lý',
     },
     {
       to: '/landlord/contracts?status=DaHuy',
