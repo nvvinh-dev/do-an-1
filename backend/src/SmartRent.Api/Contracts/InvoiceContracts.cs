@@ -216,7 +216,7 @@ public record InvoiceLineResponse(
 public record PaymentReportResponse(
     long Id,
     decimal ReportedAmount,
-    string ProofImageUrl,
+    string? ProofImageUrl,
     DateTimeOffset ReportedAt,
     PaymentReportStatus Status,
     decimal? ConfirmedAmount,

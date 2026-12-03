@@ -397,9 +397,9 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
 
                     b.ToTable("contracts", null, t =>
                         {
-                            t.HasCheckConstraint("ck_contracts_deposit_received_method", "deposit_received_method IN ('TienMat', 'ChuyenKhoan')");
+                            t.HasCheckConstraint("ck_contracts_deposit_received_method", "deposit_received_method IN ('TienMat', 'ChuyenKhoan', 'CongThanhToan')");
 
-                            t.HasCheckConstraint("ck_contracts_deposit_refund_method", "deposit_refund_method IN ('TienMat', 'ChuyenKhoan')");
+                            t.HasCheckConstraint("ck_contracts_deposit_refund_method", "deposit_refund_method IN ('TienMat', 'ChuyenKhoan', 'CongThanhToan')");
 
                             t.HasCheckConstraint("ck_contracts_status", "status IN ('Nhap', 'ChoNguoiThueXacNhan', 'ChoNhanCoc', 'DangHieuLuc', 'SapHetHan', 'DangThanhLy', 'DaThanhLy', 'DaHuy')");
                         });
@@ -962,8 +962,11 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("invoice_id");
 
+                    b.Property<long?>("PaymentTransactionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_transaction_id");
+
                     b.Property<string>("ProofImageUrl")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("proof_image_url");
 
@@ -979,6 +982,11 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reported_at");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -993,9 +1001,111 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                     b.HasIndex("InvoiceId")
                         .HasDatabaseName("ix_payment_reports_invoice_id");
 
+                    b.HasIndex("PaymentTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_reports_payment_transaction_id");
+
                     b.ToTable("payment_reports", null, t =>
                         {
+                            t.HasCheckConstraint("ck_payment_reports_source", "source IN ('BaoTay', 'CongThanhToan')");
+
                             t.HasCheckConstraint("ck_payment_reports_status", "status IN ('ChoXacNhan', 'DaXacNhan', 'TuChoiXacNhan')");
+
+                            t.HasCheckConstraint("ck_payment_reports_theo_nguon", "(source = 'BaoTay' AND proof_image_url IS NOT NULL AND payment_transaction_id IS NULL) OR (source = 'CongThanhToan' AND payment_transaction_id IS NOT NULL AND proof_image_url IS NULL AND confirmed_by_user_id IS NULL AND status = 'DaXacNhan')");
+                        });
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.PaymentTransaction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<long?>("ContractId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("text")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<string>("GatewayTransactionNo")
+                        .HasColumnType("text")
+                        .HasColumnName("gateway_transaction_no");
+
+                    b.Property<long?>("InvoiceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<long>("PayerUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payer_user_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("purpose");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_transactions");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_transactions_code");
+
+                    b.HasIndex("PayerUserId")
+                        .HasDatabaseName("ix_payment_transactions_payer_user_id");
+
+                    b.HasIndex(new[] { "ContractId" }, "ux_payment_transactions_contract_cho_thanh_toan")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payment_transactions_contract_cho_thanh_toan")
+                        .HasFilter("status = 'ChoThanhToan'");
+
+                    b.HasIndex(new[] { "InvoiceId" }, "ux_payment_transactions_invoice_cho_thanh_toan")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payment_transactions_invoice_cho_thanh_toan")
+                        .HasFilter("status = 'ChoThanhToan'");
+
+                    b.ToTable("payment_transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_transactions_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_payment_transactions_khoan", "(purpose = 'HoaDon' AND invoice_id IS NOT NULL AND contract_id IS NULL) OR (purpose = 'TienCoc' AND contract_id IS NOT NULL AND invoice_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_payment_transactions_ly_do_that_bai", "status <> 'ThatBai' OR failure_reason IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_payment_transactions_purpose", "purpose IN ('HoaDon', 'TienCoc')");
+
+                            t.HasCheckConstraint("ck_payment_transactions_status", "status IN ('ChoThanhToan', 'ThanhCong', 'ThatBai', 'DaHuy', 'HetHan')");
                         });
                 });
 
@@ -1929,6 +2039,40 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_payment_reports_invoices_invoice_id");
+
+                    b.HasOne("SmartRent.Domain.Entities.PaymentTransaction", "PaymentTransaction")
+                        .WithMany()
+                        .HasForeignKey("PaymentTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_reports_payment_transactions_payment_transaction_id");
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("PaymentTransaction");
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.PaymentTransaction", b =>
+                {
+                    b.HasOne("SmartRent.Domain.Entities.Contract", "Contract")
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_transactions_contracts_contract_id");
+
+                    b.HasOne("SmartRent.Domain.Entities.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_transactions_invoices_invoice_id");
+
+                    b.HasOne("SmartRent.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("PayerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_transactions_users_payer_user_id");
+
+                    b.Navigation("Contract");
 
                     b.Navigation("Invoice");
                 });

@@ -34,6 +34,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<PaymentReport> PaymentReports => Set<PaymentReport>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<RoommateProfile> RoommateProfiles => Set<RoommateProfile>();
@@ -518,14 +519,37 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
 
         builder.Entity<PaymentReport>(entity =>
         {
-            entity.Property(p => p.ProofImageUrl).IsRequired();
+            entity.Property(p => p.Source).HasConversion<string>().IsRequired();
             entity.Property(p => p.Status).HasConversion<string>().IsRequired();
             entity.Property(p => p.ReportedAmount).HasColumnType(Money);
             entity.Property(p => p.ConfirmedAmount).HasColumnType(Money);
 
-            entity.ToTable(t => t.HasCheckConstraint(
-                "ck_payment_reports_status",
-                $"status IN ({EnumValues<PaymentReportStatus>()})"));
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_payment_reports_status",
+                    $"status IN ({EnumValues<PaymentReportStatus>()})");
+
+                t.HasCheckConstraint(
+                    "ck_payment_reports_source",
+                    $"source IN ({EnumValues<PaymentReportSource>()})");
+
+                // database-design mục 6.3: lượt báo tay có minh chứng và không gắn giao dịch; lượt qua cổng gắn đúng
+                // một giao dịch, không minh chứng, hệ thống ghi nhận ở DaXacNhan ngay (BR-29).
+                t.HasCheckConstraint(
+                    "ck_payment_reports_theo_nguon",
+                    "(source = 'BaoTay' AND proof_image_url IS NOT NULL AND payment_transaction_id IS NULL)"
+                    + " OR (source = 'CongThanhToan' AND payment_transaction_id IS NOT NULL AND proof_image_url IS NULL"
+                    + " AND confirmed_by_user_id IS NULL AND status = 'DaXacNhan')");
+            });
+
+            // FR-153: một giao dịch qua cổng sinh tối đa một lượt thanh toán.
+            entity.HasIndex(p => p.PaymentTransactionId).IsUnique();
+
+            entity.HasOne(p => p.PaymentTransaction)
+                  .WithMany()
+                  .HasForeignKey(p => p.PaymentTransactionId)
+                  .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(p => p.Invoice)
                   .WithMany(i => i.PaymentReports)
@@ -535,6 +559,67 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
             entity.HasOne<AppUser>()
                   .WithMany()
                   .HasForeignKey(p => p.ConfirmedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PaymentTransaction>(entity =>
+        {
+            entity.Property(t => t.Code).IsRequired();
+            entity.Property(t => t.Purpose).HasConversion<string>().IsRequired();
+            entity.Property(t => t.Status).HasConversion<string>().IsRequired();
+            entity.Property(t => t.Amount).HasColumnType(Money);
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_purpose",
+                    $"purpose IN ({EnumValues<PaymentTransactionPurpose>()})");
+
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_status",
+                    $"status IN ({EnumValues<PaymentTransactionStatus>()})");
+
+                t.HasCheckConstraint("ck_payment_transactions_amount", "amount > 0");
+
+                // Đúng một trong hai khoản có giá trị, khớp với mục đích (database-design mục 6.4).
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_khoan",
+                    "(purpose = 'HoaDon' AND invoice_id IS NOT NULL AND contract_id IS NULL)"
+                    + " OR (purpose = 'TienCoc' AND contract_id IS NOT NULL AND invoice_id IS NULL)");
+
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_ly_do_that_bai",
+                    "status <> 'ThatBai' OR failure_reason IS NOT NULL");
+            });
+
+            // Tra giao dịch theo mã trong URL và trong kết quả cổng gửi về.
+            entity.HasIndex(t => t.Code).IsUnique();
+
+            // FR-151: mỗi hóa đơn, mỗi khoản cọc tối đa một giao dịch đang chờ. Đặt tên riêng để không trùng chỉ mục
+            // khóa ngoại trên cùng cột.
+            entity.HasIndex(t => t.InvoiceId, "ux_payment_transactions_invoice_cho_thanh_toan")
+                  .IsUnique()
+                  .HasFilter("status = 'ChoThanhToan'")
+                  .HasDatabaseName("ux_payment_transactions_invoice_cho_thanh_toan");
+
+            entity.HasIndex(t => t.ContractId, "ux_payment_transactions_contract_cho_thanh_toan")
+                  .IsUnique()
+                  .HasFilter("status = 'ChoThanhToan'")
+                  .HasDatabaseName("ux_payment_transactions_contract_cho_thanh_toan");
+
+            entity.HasOne(t => t.Invoice)
+                  .WithMany()
+                  .HasForeignKey(t => t.InvoiceId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(t => t.Contract)
+                  .WithMany()
+                  .HasForeignKey(t => t.ContractId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(t => t.PayerUserId)
                   .OnDelete(DeleteBehavior.Restrict);
         });
     }
