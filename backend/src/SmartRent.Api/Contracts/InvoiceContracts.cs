@@ -195,6 +195,7 @@ public record InvoiceDetailResponse(
     IReadOnlyList<InvoiceLineResponse> Lines,
     IReadOnlyList<PaymentReportResponse> PaymentReports,
     PaymentQrResponse? PaymentQr,
+    bool GatewayPaymentAvailable,
     DateTimeOffset? SentAt,
     DateTimeOffset? TenantConfirmedAt,
     string? ChangeRequestReason,
@@ -215,10 +216,12 @@ public record InvoiceLineResponse(
 /// <summary>Một lượt người thuê báo đã thanh toán và kết quả Chủ trọ xác nhận (api-design mục 9).</summary>
 public record PaymentReportResponse(
     long Id,
+    PaymentReportSource Source,
     decimal ReportedAmount,
     string? ProofImageUrl,
     DateTimeOffset ReportedAt,
     PaymentReportStatus Status,
     decimal? ConfirmedAmount,
     DateTimeOffset? ConfirmedAt,
-    string? RejectReason);
+    string? RejectReason,
+    string? PaymentCode);
