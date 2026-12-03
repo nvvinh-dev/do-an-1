@@ -173,6 +173,16 @@ builder.Services.AddRateLimiter(options =>
                 PermitLimit = 20,
                 Window = TimeSpan.FromHours(1)
             }));
+
+    // Cổng thanh toán gửi kết quả về không kèm token, nên chỉ đếm được theo IP (security-design.md mục 6).
+    options.AddPolicy(RateLimitPolicies.PaymentIpn, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetClientIp(context),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1)
+            }));
 });
 
 // ------------------------------------------------- Service nghiệp vụ
@@ -188,6 +198,7 @@ builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<SettlementService>();
 builder.Services.AddScoped<InvoiceService>();
 builder.Services.AddScoped<InvoiceDetailBuilder>();
+builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<PropertyService>();
 builder.Services.AddScoped<RoomSearchService>();
 builder.Services.AddScoped<NaturalRoomSearchService>();

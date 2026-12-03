@@ -19,7 +19,10 @@ public static class RateLimitPolicies
     /// </summary>
     public const string AuthAccount = "auth-account";
 
-    /// <summary>Gửi yêu cầu thuê, báo đã thanh toán, nộp hồ sơ Chủ trọ, đổi mật khẩu — 10 lần mỗi giờ.</summary>
+    /// <summary>
+    /// Gửi yêu cầu thuê, báo đã thanh toán, nộp hồ sơ Chủ trọ, đổi mật khẩu, tạo giao dịch qua cổng thanh toán, chọn kết
+    /// quả trên cổng giả lập — 10 lần mỗi giờ.
+    /// </summary>
     public const string BusinessWrite = "business-write";
 
     /// <summary>
@@ -36,4 +39,7 @@ public static class RateLimitPolicies
     /// mỗi endpoint 20 lần mỗi giờ theo tài khoản (FR-122).
     /// </summary>
     public const string Ai = "ai";
+
+    /// <summary>Nhận kết quả từ cổng thanh toán (<c>POST /payments/ipn</c>) — 60 lần mỗi phút theo IP.</summary>
+    public const string PaymentIpn = "payment-ipn";
 }

@@ -340,6 +340,15 @@ Khi chạy thử hằng ngày, đặt `Gemini:UseFake` là `true` để dùng b�
 dotnet user-secrets set "Gemini:UseFake" "true"
 ```
 
+Cổng thanh toán giả lập (BR-29) mặc định tắt (`PaymentGateway:Mode` = `Off` trong `appsettings.json`). Khi phát triển, bật cổng và đặt khóa ký kết quả — chuỗi ngẫu nhiên tối thiểu 32 ký tự, mỗi máy một khóa riêng:
+
+```bash
+dotnet user-secrets set "PaymentGateway:Mode" "Mock"
+dotnet user-secrets set "PaymentGateway:HashSecret" "<chuoi-ngau-nhien-toi-thieu-32-ky-tu>"
+```
+
+Bật `Mock` mà thiếu `PaymentGateway:HashSecret` hoặc khóa ngắn hơn 32 ký tự thì ứng dụng không khởi động. Khi cổng tắt, nút thanh toán qua cổng không hiện và các endpoint của cổng trả `404`; VietQR và luồng báo đã thanh toán vẫn chạy như cũ.
+
 `Supabase:ServiceRoleKey` lấy ở **Project Settings → API Keys**, phần `service_role`. Key này có toàn quyền trên database và storage — không bao giờ đưa vào frontend.
 
 `Smtp:AppPassword` tạo tại tài khoản Google: bật xác minh 2 bước, rồi vào **Bảo mật → Mật khẩu ứng dụng**. Không dùng mật khẩu Gmail thường.
