@@ -1,5 +1,6 @@
 using FluentValidation;
 using SmartRent.Api.Contracts;
+using SmartRent.Domain.Enums;
 
 namespace SmartRent.Api.Validators;
 
@@ -78,7 +79,9 @@ public class ConfirmDepositRequestValidator : AbstractValidator<ConfirmDepositRe
     public ConfirmDepositRequestValidator()
     {
         RuleFor(x => x.ReceivedAt).NotNull();
-        RuleFor(x => x.Method).NotNull().IsInEnum();
+        RuleFor(x => x.Method).NotNull()
+            .Must(m => m is null || PaymentMethods.Manual.Contains(m.Value))
+            .WithMessage("Hình thức chỉ được là tiền mặt hoặc chuyển khoản.");
     }
 }
 
@@ -88,7 +91,9 @@ public class RefundDepositRequestValidator : AbstractValidator<RefundDepositRequ
     public RefundDepositRequestValidator()
     {
         RuleFor(x => x.RefundedAt).NotNull();
-        RuleFor(x => x.RefundMethod).NotNull().IsInEnum();
+        RuleFor(x => x.RefundMethod).NotNull()
+            .Must(m => m is null || PaymentMethods.Manual.Contains(m.Value))
+            .WithMessage("Hình thức chỉ được là tiền mặt hoặc chuyển khoản.");
 
         // Số đồng nguyên, như mọi số tiền client gửi lên (api-design mục 1).
         RuleFor(x => x.Amount).PrecisionScale(12, 0, true);
