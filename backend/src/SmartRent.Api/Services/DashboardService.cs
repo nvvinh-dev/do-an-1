@@ -117,6 +117,7 @@ public class DashboardService
         // RentalRequest.IsAwaitingReview và Contract.IsHoldExpired.
         var reviewFrom = now - RentalRequest.ReviewWindow;
         var holdFrom = now - RentalRequest.HoldWindow;
+        var settlementResponseFrom = now - Invoice.SettlementResponseWindow;
 
         var pendingActions = new LandlordPendingActionsResponse(
             await _db.RentalRequests.CountAsync(
@@ -152,11 +153,15 @@ public class DashboardService
                 m => m.Contract.Room.Property.LandlordUserId == landlordUserId
                      && m.Status == MaintenanceRequestStatus.Moi,
                 cancellationToken),
-            // Bảng thanh lý còn Nháp vẫn là việc của Chủ trọ — chưa gửi cho người thuê.
+            // Hợp đồng đang thanh lý là việc của Chủ trọ (lập, gửi, tự chốt hoặc hoàn tất), trừ khi bảng đang chờ người
+            // thuê và chưa quá 7 ngày (Invoice.CanFinalizeSettlement sai), hoặc đang chờ hoàn cọc — đã đếm ở dòng dưới.
             await _db.Contracts.CountAsync(
                 c => c.Room.Property.LandlordUserId == landlordUserId
                      && c.Status == ContractStatus.DangThanhLy
-                     && !c.Invoices.Any(i => i.Type == InvoiceType.ThanhLy && i.Status != InvoiceStatus.Nhap),
+                     && !c.Invoices.Any(i => i.Type == InvoiceType.ThanhLy
+                                             && ((i.Status == InvoiceStatus.ChoNguoiThueXacNhan
+                                                  && i.SentAt >= settlementResponseFrom)
+                                                 || i.Status == InvoiceStatus.ChoHoanCoc)),
                 cancellationToken),
             // Cùng điều kiện với Contract.IsAwaitingDepositRefund, cộng bảng thanh lý chờ hoàn phần cọc còn dư.
             await _db.Contracts.CountAsync(
