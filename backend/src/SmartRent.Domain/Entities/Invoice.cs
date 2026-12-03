@@ -294,6 +294,53 @@ public class Invoice
             : PaidAmount > 0 ? InvoiceStatus.ThanhToanMotPhan : InvoiceStatus.ChuaThanhToan;
     }
 
+    /// <summary>
+    /// FR-149: người thuê trả được qua cổng thanh toán giả lập khi hóa đơn chờ trả tiền và còn phải trả lớn hơn 0 — cùng
+    /// điều kiện với mã VietQR. Hóa đơn ở Chờ xác nhận không trả qua cổng được, tránh vừa báo tay vừa trả qua cổng.
+    /// </summary>
+    public bool CanPayViaGateway => IsAwaitingPayment;
+
+    /// <summary>
+    /// FR-152: kết quả thành công chỉ được ghi nhận khi hóa đơn vẫn chờ trả đúng số tiền của giao dịch — hóa đơn bị sửa,
+    /// bị hủy, đã trả bằng kênh khác hay đang chờ xác nhận lượt báo tay thì không.
+    /// </summary>
+    public bool CanRecordGatewayPayment(decimal amount) => CanPayViaGateway && RemainingAmount == amount;
+
+    /// <summary>
+    /// FR-150: giao dịch hóa đơn qua cổng thành công — một lượt thanh toán nguồn Cổng thanh toán, ở Đã xác nhận ngay, không
+    /// minh chứng, không người xác nhận; số đã thu cộng đủ phần còn lại nên hóa đơn sang Đã thanh toán (database-design
+    /// mục 6.4). Thời điểm ghi nhận là giờ server, bằng thời điểm giao dịch rời ChoThanhToan.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Gọi khi giao dịch không thuộc hóa đơn này hoặc <see cref="CanRecordGatewayPayment"/> sai — lỗi lập trình.
+    /// </exception>
+    public PaymentReport RecordGatewayPayment(PaymentTransaction transaction, DateTimeOffset now)
+    {
+        EnsureAllowed(
+            transaction.InvoiceId == Id && CanRecordGatewayPayment(transaction.Amount),
+            nameof(RecordGatewayPayment));
+
+        var report = new PaymentReport
+        {
+            InvoiceId = Id,
+            Source = PaymentReportSource.CongThanhToan,
+            PaymentTransactionId = transaction.Id,
+            PaymentTransaction = transaction,
+            ReportedAmount = transaction.Amount,
+            ReportedAt = now,
+            Status = PaymentReportStatus.DaXacNhan,
+            ConfirmedAt = now,
+            ConfirmedAmount = transaction.Amount
+        };
+
+        PaymentReports.Add(report);
+        PaidAmount += transaction.Amount;
+        Status = InvoiceStatus.DaThanhToan;
+        SettledAt = now;
+
+        return report;
+    }
+
     /// <summary>Hóa đơn còn nợ, được kết chuyển khi lập hóa đơn thanh lý (FR-92).</summary>
     public bool CanCarryOverToSettlement => CarryOverStatuses.Contains(Status);
 
