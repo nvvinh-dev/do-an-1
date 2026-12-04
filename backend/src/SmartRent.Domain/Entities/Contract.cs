@@ -314,6 +314,36 @@ public class Contract
         Activate(now);
     }
 
+    /// <summary>
+    /// FR-152: kết quả thành công của giao dịch cọc qua cổng chỉ được ghi nhận khi hợp đồng vẫn ở điều kiện Chủ trọ xác
+    /// nhận cọc được (<see cref="CanConfirmDeposit"/>) và tiền cọc bằng đúng số tiền của giao dịch — Chủ trọ đã xác nhận
+    /// cọc tay, đã thu hồi hay sửa cọc, hợp đồng bị hủy hay quá hạn giữ chỗ thì không.
+    /// </summary>
+    public bool CanRecordGatewayDeposit(decimal amount, DateTimeOffset now)
+        => CanConfirmDeposit(now) && DepositAmount > 0 && DepositAmount == amount;
+
+    /// <summary>
+    /// FR-148, BR-21: giao dịch cọc qua cổng thành công — cọc được ghi nhận với thời điểm nhận là lúc ghi nhận (bằng thời
+    /// điểm giao dịch rời ChoThanhToan) và hình thức Cổng thanh toán; hợp đồng có hiệu lực như khi Chủ trọ xác nhận cọc
+    /// (database-design mục 6.4).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Gọi khi giao dịch không phải giao dịch cọc của hợp đồng này hoặc <see cref="CanRecordGatewayDeposit"/> sai — lỗi lập
+    /// trình.
+    /// </exception>
+    public void RecordGatewayDeposit(PaymentTransaction transaction, DateTimeOffset now)
+    {
+        EnsureAllowed(
+            transaction.Purpose == PaymentTransactionPurpose.TienCoc
+            && transaction.ContractId == Id
+            && CanRecordGatewayDeposit(transaction.Amount, now),
+            nameof(RecordGatewayDeposit));
+
+        DepositReceivedAt = now;
+        DepositReceivedMethod = PaymentMethod.CongThanhToan;
+        Activate(now);
+    }
+
     /// <summary>BP-06 A6: Chủ trọ thu hồi để sửa; lần đồng ý trước đó của người thuê bị bỏ.</summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanRecall"/> sai — lỗi lập trình.</exception>
     public void Recall(DateTimeOffset now)
