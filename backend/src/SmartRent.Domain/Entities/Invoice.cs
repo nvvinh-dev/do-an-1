@@ -229,6 +229,7 @@ public class Invoice
         var report = new PaymentReport
         {
             InvoiceId = Id,
+            Source = PaymentReportSource.BaoTay,
             ReportedAmount = amount,
             ProofImageUrl = proofImagePath,
             ReportedAt = now,

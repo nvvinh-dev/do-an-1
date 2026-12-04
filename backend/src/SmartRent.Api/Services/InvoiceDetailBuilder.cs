@@ -95,7 +95,7 @@ public class InvoiceDetailBuilder
                     l.RelatedInvoiceId))
                 .ToList(),
             paymentReports
-                .Select((p, index) => PaymentReportResponseOf(p, proofTasks[index].Result!))
+                .Select((p, index) => PaymentReportResponseOf(p, proofTasks[index].Result))
                 .ToList(),
             paymentQr,
             invoice.SentAt,
@@ -108,9 +108,9 @@ public class InvoiceDetailBuilder
     public async Task<PaymentReportResponse> BuildPaymentReportAsync(
         PaymentReport report,
         CancellationToken cancellationToken = default)
-        => PaymentReportResponseOf(report, (await SignAsync(report.ProofImageUrl, cancellationToken))!);
+        => PaymentReportResponseOf(report, await SignAsync(report.ProofImageUrl, cancellationToken));
 
-    private static PaymentReportResponse PaymentReportResponseOf(PaymentReport report, string proofImageUrl)
+    private static PaymentReportResponse PaymentReportResponseOf(PaymentReport report, string? proofImageUrl)
         => new(
             report.Id,
             report.ReportedAmount,

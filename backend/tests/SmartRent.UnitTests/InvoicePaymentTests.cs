@@ -113,6 +113,7 @@ public class InvoicePaymentTests
         Assert.Equal(128, report.InvoiceId);
         Assert.Equal(2_350_000, report.ReportedAmount);
         Assert.Equal(ProofPath, report.ProofImageUrl);
+        Assert.Equal(PaymentReportSource.BaoTay, report.Source);
         Assert.Equal(Vn(2026, 11, 28, 10), report.ReportedAt);
         Assert.Equal(PaymentReportStatus.ChoXacNhan, report.Status);
         Assert.Null(report.ConfirmedAmount);
