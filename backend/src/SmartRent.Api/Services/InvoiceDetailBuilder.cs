@@ -28,11 +28,14 @@ public class InvoiceDetailBuilder
     /// Người thuê đứng tên khi hóa đơn còn phải trả; hóa đơn ở Nháp luôn là <c>null</c>.
     /// <paramref name="includeFilePaths"/> chỉ bật khi người gọi là Chủ trọ sở hữu: trả kèm <c>path</c> đã lưu của ảnh
     /// đồng hồ và ảnh hư hỏng để form sửa gửi lại được, vì <c>PUT</c> ghi đè ảnh bằng đúng đường dẫn nhận được.
+    /// <paramref name="gatewayPaymentAvailable"/> do bên gọi tính theo mục 9.2 — chỉ đúng với Người thuê đứng tên. Lượt
+    /// thanh toán qua cổng cần nạp kèm <see cref="PaymentReport.PaymentTransaction"/> để trả mã giao dịch.
     /// </summary>
     public async Task<InvoiceDetailResponse> BuildAsync(
         Invoice invoice,
         PaymentQrResponse? paymentQr,
         bool includeFilePaths,
+        bool gatewayPaymentAvailable,
         CancellationToken cancellationToken = default)
     {
         var lines = invoice.Lines.OrderBy(l => l.Id).ToList();
@@ -98,6 +101,7 @@ public class InvoiceDetailBuilder
                 .Select((p, index) => PaymentReportResponseOf(p, proofTasks[index].Result))
                 .ToList(),
             paymentQr,
+            gatewayPaymentAvailable,
             invoice.SentAt,
             invoice.TenantConfirmedAt,
             invoice.ChangeRequestReason,
@@ -110,16 +114,34 @@ public class InvoiceDetailBuilder
         CancellationToken cancellationToken = default)
         => PaymentReportResponseOf(report, await SignAsync(report.ProofImageUrl, cancellationToken));
 
+    /// <summary>
+    /// <c>paymentCode</c> là mã giao dịch của lượt qua cổng, <c>null</c> với lượt báo tay. Quên nạp giao dịch thì ném lỗi,
+    /// vì trả <c>null</c> sẽ làm lượt qua cổng trông như thiếu mã.
+    /// </summary>
     private static PaymentReportResponse PaymentReportResponseOf(PaymentReport report, string? proofImageUrl)
-        => new(
+    {
+        string? paymentCode = null;
+
+        if (report.Source == PaymentReportSource.CongThanhToan)
+        {
+            paymentCode = report.PaymentTransaction?.Code
+                          ?? throw new InvalidOperationException(
+                              $"Lượt thanh toán {report.Id}: chưa nạp PaymentTransaction. " +
+                              "Thêm .ThenInclude(p => p.PaymentTransaction).");
+        }
+
+        return new PaymentReportResponse(
             report.Id,
+            report.Source,
             report.ReportedAmount,
             proofImageUrl,
             report.ReportedAt,
             report.Status,
             report.ConfirmedAmount,
             report.ConfirmedAt,
-            report.RejectReason);
+            report.RejectReason,
+            paymentCode);
+    }
 
     private async Task<string?> SignAsync(string? path, CancellationToken cancellationToken)
         => path is null ? null : await _fileStorage.CreateSignedUrlAsync(path, PrivateFileUrlLifetime, cancellationToken);

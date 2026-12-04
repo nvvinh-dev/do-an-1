@@ -1,10 +1,12 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using SmartRent.Api.Contracts;
 using SmartRent.Domain;
 using SmartRent.Domain.Entities;
 using SmartRent.Domain.Enums;
+using SmartRent.Infrastructure.Payments;
 using SmartRent.Infrastructure.Persistence;
 using SmartRent.Infrastructure.Storage;
 
@@ -29,19 +31,22 @@ public class InvoiceService
     private readonly Notifier _notifier;
     private readonly IFileStorage _fileStorage;
     private readonly InvoiceDetailBuilder _invoiceDetailBuilder;
+    private readonly PaymentGatewayOptions _paymentGateway;
 
     public InvoiceService(
         AppDbContext db,
         AuditLogger auditLogger,
         Notifier notifier,
         IFileStorage fileStorage,
-        InvoiceDetailBuilder invoiceDetailBuilder)
+        InvoiceDetailBuilder invoiceDetailBuilder,
+        IOptions<PaymentGatewayOptions> paymentGateway)
     {
         _db = db;
         _auditLogger = auditLogger;
         _notifier = notifier;
         _fileStorage = fileStorage;
         _invoiceDetailBuilder = invoiceDetailBuilder;
+        _paymentGateway = paymentGateway.Value;
     }
 
     /// <summary>
@@ -136,7 +141,8 @@ public class InvoiceService
         await transaction.CommitAsync(cancellationToken);
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr: null, includeFilePaths: true, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice, paymentQr: null, includeFilePaths: true, gatewayPaymentAvailable: false, cancellationToken));
     }
 
     /// <summary>
@@ -447,7 +453,8 @@ public class InvoiceService
         await _db.SaveChangesAsync(cancellationToken);
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr: null, includeFilePaths: true, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice, paymentQr: null, includeFilePaths: true, gatewayPaymentAvailable: false, cancellationToken));
     }
 
     /// <summary>
@@ -823,6 +830,7 @@ public class InvoiceService
             .ThenInclude(r => r.Property)
             .Include(i => i.Lines)
             .Include(i => i.PaymentReports)
+            .ThenInclude(p => p.PaymentTransaction)
             .AsSplitQuery()
             .FirstOrDefaultAsync(
                 i => i.Id == id
@@ -854,7 +862,12 @@ public class InvoiceService
         }
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr, includeFilePaths: !viewerIsTenant, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice,
+                paymentQr,
+                includeFilePaths: !viewerIsTenant,
+                gatewayPaymentAvailable: viewerIsTenant && _paymentGateway.IsEnabled && invoice.CanPayViaGateway,
+                cancellationToken));
     }
 
     /// <summary>
