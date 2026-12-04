@@ -90,15 +90,11 @@ public class PaymentService
             return ServiceResult<PaymentTransactionResponse>.Fail(payable.StatusCode, payable.Error!);
         }
 
-        var (purpose, targetId, amount) = payable.Value!;
+        var (purpose, targetId, amount, pending) = payable.Value!;
 
-        // Dòng giao dịch đang chờ của khoản này đã bị khóa ở bước chuẩn bị, nên kết quả của giao dịch cũ không chen vào
-        // giữa: giao dịch vừa ghi nhận tiền không bị ghi đè thành Đã hủy, và khoản vừa được trả không tạo được giao dịch mới.
-        var pending = await _db.PaymentTransactions
-            .Where(t => t.Status == PaymentTransactionStatus.ChoThanhToan
-                        && (purpose == PaymentTransactionPurpose.HoaDon ? t.InvoiceId == targetId : t.ContractId == targetId))
-            .ToListAsync(cancellationToken);
-
+        // Giao dịch đang chờ được khóa và nạp trong cùng một câu lệnh ở bước chuẩn bị, rồi mới khóa và đọc hóa đơn hoặc
+        // hợp đồng: kết quả của giao dịch cũ không chen vào giữa, giao dịch vừa ghi nhận tiền không bị ghi đè thành Đã hủy,
+        // và khoản vừa được trả không tạo được giao dịch mới.
         foreach (var old in pending)
         {
             old.Supersede(now);
@@ -290,14 +286,15 @@ public class PaymentService
 
     /// <summary>
     /// FR-149: hóa đơn của hợp đồng người gọi đứng tên, người thuê đã được thấy; chờ trả tiền và còn phải trả. Khóa giao
-    /// dịch đang chờ của hóa đơn trước khi đọc hóa đơn.
+    /// dịch đang chờ của hóa đơn, rồi khóa hóa đơn, trước khi đọc hóa đơn.
     /// </summary>
     private async Task<ServiceResult<Payable>> PrepareInvoicePaymentAsync(
         long tenantUserId,
         long invoiceId,
         CancellationToken cancellationToken)
     {
-        await _db.LockPendingPaymentTransactionsOfInvoiceAsync(invoiceId, cancellationToken);
+        var pending = await _db.LockPendingPaymentTransactionsOfInvoiceAsync(invoiceId, cancellationToken);
+        await _db.LockInvoiceAsync(invoiceId, cancellationToken);
 
         var invoice = await _db.Invoices
             .AsNoTracking()
@@ -324,7 +321,7 @@ public class PaymentService
         }
 
         return ServiceResult<Payable>.Ok(
-            new Payable(PaymentTransactionPurpose.HoaDon, invoice.Id, invoice.RemainingAmount));
+            new Payable(PaymentTransactionPurpose.HoaDon, invoice.Id, invoice.RemainingAmount, pending));
     }
 
     /// <summary>
@@ -337,7 +334,8 @@ public class PaymentService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        await _db.LockPendingPaymentTransactionsOfContractAsync(contractId, cancellationToken);
+        var pending = await _db.LockPendingPaymentTransactionsOfContractAsync(contractId, cancellationToken);
+        await _db.LockContractAsync(contractId, cancellationToken);
 
         var contract = await _db.Contracts
             .AsNoTracking()
@@ -362,7 +360,7 @@ public class PaymentService
         }
 
         return ServiceResult<Payable>.Ok(
-            new Payable(PaymentTransactionPurpose.TienCoc, contract.Id, contract.DepositAmount));
+            new Payable(PaymentTransactionPurpose.TienCoc, contract.Id, contract.DepositAmount, pending));
     }
 
     /// <summary>
@@ -376,6 +374,9 @@ public class PaymentService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        // Dòng giao dịch đã khóa ở ProcessGatewayResultAsync; khóa thêm hóa đơn theo đúng thứ tự của CreateAsync.
+        await _db.LockInvoiceAsync(payment.InvoiceId!.Value, cancellationToken);
+
         var invoice = await _db.Invoices
             .Include(i => i.Contract)
             .ThenInclude(c => c.Room)
@@ -441,6 +442,8 @@ public class PaymentService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        await _db.LockContractAsync(payment.ContractId!.Value, cancellationToken);
+
         var contract = await _db.Contracts
             .Include(c => c.RentalRequest)
             .FirstAsync(c => c.Id == payment.ContractId, cancellationToken);
@@ -551,5 +554,10 @@ public class PaymentService
         => amount.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", ".") + " đồng";
 
     /// <summary>Khoản cần trả đã qua kiểm tra quyền và trạng thái, cùng số tiền server tính.</summary>
-    private sealed record Payable(PaymentTransactionPurpose Purpose, long TargetId, decimal Amount);
+    /// <param name="Pending">Giao dịch đang chờ của khoản, đã khóa dòng và được theo dõi — sẽ bị hủy khi tạo giao dịch mới.</param>
+    private sealed record Payable(
+        PaymentTransactionPurpose Purpose,
+        long TargetId,
+        decimal Amount,
+        List<PaymentTransaction> Pending);
 }
