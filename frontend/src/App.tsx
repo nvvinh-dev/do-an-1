@@ -1,63 +1,30 @@
+import type { ComponentType } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import PageLoadingFallback from '@/components/PageLoadingFallback'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import RouteErrorFallback from '@/components/RouteErrorFallback'
 import { Toaster } from '@/components/ui/sonner'
-import AdminLayout from '@/layouts/AdminLayout'
 import AuthLayout from '@/layouts/AuthLayout'
 import CurrentRoleLayout from '@/layouts/CurrentRoleLayout'
-import LandlordLayout from '@/layouts/LandlordLayout'
 import PublicLayout from '@/layouts/PublicLayout'
 import RootLayout from '@/layouts/RootLayout'
-import TenantLayout from '@/layouts/TenantLayout'
-import AdminDashboardPage from '@/pages/admin/AdminDashboardPage'
-import AuditLogPage from '@/pages/admin/AuditLogPage'
-import LandlordApplicationListPage from '@/pages/admin/LandlordApplicationListPage'
-import LandlordApplicationReviewPage from '@/pages/admin/LandlordApplicationReviewPage'
-import UserListPage from '@/pages/admin/UserListPage'
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage'
 import LoginPage from '@/pages/auth/LoginPage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import ResetPasswordPage from '@/pages/auth/ResetPasswordPage'
-import BankAccountPage from '@/pages/landlord/BankAccountPage'
-import ContractFormPage from '@/pages/landlord/ContractFormPage'
-import InvoiceFormPage from '@/pages/landlord/InvoiceFormPage'
-import LandlordContractDetailPage from '@/pages/landlord/LandlordContractDetailPage'
-import LandlordContractListPage from '@/pages/landlord/LandlordContractListPage'
-import LandlordDashboardPage from '@/pages/landlord/LandlordDashboardPage'
-import LandlordInvoiceDetailPage from '@/pages/landlord/LandlordInvoiceDetailPage'
-import LandlordInvoiceListPage from '@/pages/landlord/LandlordInvoiceListPage'
-import LandlordMaintenanceRequestDetailPage from '@/pages/landlord/LandlordMaintenanceRequestDetailPage'
-import LandlordMaintenanceRequestListPage from '@/pages/landlord/LandlordMaintenanceRequestListPage'
-import LandlordRentalRequestDetailPage from '@/pages/landlord/LandlordRentalRequestDetailPage'
-import LandlordRentalRequestListPage from '@/pages/landlord/LandlordRentalRequestListPage'
-import LandlordRoomDetailPage from '@/pages/landlord/LandlordRoomDetailPage'
-import PropertyDetailPage from '@/pages/landlord/PropertyDetailPage'
-import PropertyFormPage from '@/pages/landlord/PropertyFormPage'
-import PropertyListPage from '@/pages/landlord/PropertyListPage'
-import RoomFormPage from '@/pages/landlord/RoomFormPage'
-import SettlementPage from '@/pages/landlord/SettlementPage'
 import NotFoundPage from '@/pages/public/NotFoundPage'
 import RoomPublicDetailPage from '@/pages/public/RoomPublicDetailPage'
 import SearchPage from '@/pages/public/SearchPage'
-import AccountPage from '@/pages/shared/AccountPage'
-import NotificationsPage from '@/pages/shared/NotificationsPage'
-import LandlordApplicationPage from '@/pages/tenant/LandlordApplicationPage'
-import MockGatewayPage from '@/pages/tenant/MockGatewayPage'
-import PaymentResultPage from '@/pages/tenant/PaymentResultPage'
-import ReportMaintenanceRequestPage from '@/pages/tenant/ReportMaintenanceRequestPage'
-import RoommateInvitationsPage from '@/pages/tenant/RoommateInvitationsPage'
-import RoommateMatchesPage from '@/pages/tenant/RoommateMatchesPage'
-import RoommateProfilePage from '@/pages/tenant/RoommateProfilePage'
-import TenantContractDetailPage from '@/pages/tenant/TenantContractDetailPage'
-import TenantContractListPage from '@/pages/tenant/TenantContractListPage'
-import TenantDashboardPage from '@/pages/tenant/TenantDashboardPage'
-import TenantInvoiceDetailPage from '@/pages/tenant/TenantInvoiceDetailPage'
-import TenantInvoiceListPage from '@/pages/tenant/TenantInvoiceListPage'
-import TenantMaintenanceRequestDetailPage from '@/pages/tenant/TenantMaintenanceRequestDetailPage'
-import TenantMaintenanceRequestListPage from '@/pages/tenant/TenantMaintenanceRequestListPage'
-import TenantRentalRequestDetailPage from '@/pages/tenant/TenantRentalRequestDetailPage'
-import TenantRentalRequestListPage from '@/pages/tenant/TenantRentalRequestListPage'
+
+/**
+ * Tải lười một layout hoặc trang qua `lazy` của React Router: file chỉ được tải khi người dùng mở route đó.
+ * Nhóm công khai và xác thực import thẳng nên nằm trong chunk chính; ba nhóm `/tenant`, `/landlord`, `/admin`
+ * cùng S1, S2 tải lười, nên khách mở `/` không tải code của màn Người thuê, Chủ trọ và Admin.
+ */
+function lazyRoute(load: () => Promise<{ default: ComponentType }>): RouteObject['lazy'] {
+  return async () => ({ Component: (await load()).default })
+}
 
 // Đường dẫn và file trang theo docs/frontend-screens.md mục 2–7; layout theo mục 1.
 // Đường dẫn lạ trong nhóm của một vai trò vẫn qua kiểm tra vai trò trước khi tới NotFoundPage.
@@ -103,11 +70,11 @@ const routes: RouteObject[] = [
             // Lỗi khi vẽ một trang chỉ thay phần nội dung, giữ menu để sang trang khác.
             errorElement: <RouteErrorFallback />,
             children: [
-              { path: '/account', element: <AccountPage /> },
+              { path: '/account', lazy: lazyRoute(() => import('@/pages/shared/AccountPage')) },
               // Admin không có màn Thông báo (docs/frontend-screens.md mục 1, 8.4)
               {
                 element: <ProtectedRoute roles={['Tenant', 'Landlord']} />,
-                children: [{ path: '/notifications', element: <NotificationsPage /> }],
+                children: [{ path: '/notifications', lazy: lazyRoute(() => import('@/pages/shared/NotificationsPage')) }],
               },
             ],
           },
@@ -123,27 +90,27 @@ const routes: RouteObject[] = [
     errorElement: <RouteErrorFallback />,
     children: [
       {
-        element: <TenantLayout />,
+        lazy: lazyRoute(() => import('@/layouts/TenantLayout')),
         children: [
           {
             // Lỗi khi vẽ một trang chỉ thay phần nội dung, giữ menu để sang trang khác.
             errorElement: <RouteErrorFallback />,
             children: [
-              { index: true, element: <TenantDashboardPage /> },
-              { path: 'landlord-application', element: <LandlordApplicationPage /> },
-              { path: 'rental-requests', element: <TenantRentalRequestListPage /> },
-              { path: 'rental-requests/:id', element: <TenantRentalRequestDetailPage /> },
-              { path: 'contracts', element: <TenantContractListPage /> },
-              { path: 'contracts/:id', element: <TenantContractDetailPage /> },
-              { path: 'invoices', element: <TenantInvoiceListPage /> },
-              { path: 'invoices/:id', element: <TenantInvoiceDetailPage /> },
-              { path: 'payments/:code', element: <PaymentResultPage /> },
-              { path: 'maintenance-requests', element: <TenantMaintenanceRequestListPage /> },
-              { path: 'maintenance-requests/new', element: <ReportMaintenanceRequestPage /> },
-              { path: 'maintenance-requests/:id', element: <TenantMaintenanceRequestDetailPage /> },
-              { path: 'roommate', element: <RoommateMatchesPage /> },
-              { path: 'roommate/profile', element: <RoommateProfilePage /> },
-              { path: 'roommate/invitations', element: <RoommateInvitationsPage /> },
+              { index: true, lazy: lazyRoute(() => import('@/pages/tenant/TenantDashboardPage')) },
+              { path: 'landlord-application', lazy: lazyRoute(() => import('@/pages/tenant/LandlordApplicationPage')) },
+              { path: 'rental-requests', lazy: lazyRoute(() => import('@/pages/tenant/TenantRentalRequestListPage')) },
+              { path: 'rental-requests/:id', lazy: lazyRoute(() => import('@/pages/tenant/TenantRentalRequestDetailPage')) },
+              { path: 'contracts', lazy: lazyRoute(() => import('@/pages/tenant/TenantContractListPage')) },
+              { path: 'contracts/:id', lazy: lazyRoute(() => import('@/pages/tenant/TenantContractDetailPage')) },
+              { path: 'invoices', lazy: lazyRoute(() => import('@/pages/tenant/TenantInvoiceListPage')) },
+              { path: 'invoices/:id', lazy: lazyRoute(() => import('@/pages/tenant/TenantInvoiceDetailPage')) },
+              { path: 'payments/:code', lazy: lazyRoute(() => import('@/pages/tenant/PaymentResultPage')) },
+              { path: 'maintenance-requests', lazy: lazyRoute(() => import('@/pages/tenant/TenantMaintenanceRequestListPage')) },
+              { path: 'maintenance-requests/new', lazy: lazyRoute(() => import('@/pages/tenant/ReportMaintenanceRequestPage')) },
+              { path: 'maintenance-requests/:id', lazy: lazyRoute(() => import('@/pages/tenant/TenantMaintenanceRequestDetailPage')) },
+              { path: 'roommate', lazy: lazyRoute(() => import('@/pages/tenant/RoommateMatchesPage')) },
+              { path: 'roommate/profile', lazy: lazyRoute(() => import('@/pages/tenant/RoommateProfilePage')) },
+              { path: 'roommate/invitations', lazy: lazyRoute(() => import('@/pages/tenant/RoommateInvitationsPage')) },
               { path: '*', element: <NotFoundPage /> },
             ],
           },
@@ -159,7 +126,7 @@ const routes: RouteObject[] = [
     element: <ProtectedRoute roles={['Tenant']} />,
     errorElement: <RouteErrorFallback />,
     children: [
-      { path: ':code', element: <MockGatewayPage /> },
+      { path: ':code', lazy: lazyRoute(() => import('@/pages/tenant/MockGatewayPage')) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -171,34 +138,34 @@ const routes: RouteObject[] = [
     errorElement: <RouteErrorFallback />,
     children: [
       {
-        element: <LandlordLayout />,
+        lazy: lazyRoute(() => import('@/layouts/LandlordLayout')),
         children: [
           {
             // Lỗi khi vẽ một trang chỉ thay phần nội dung, giữ menu để sang trang khác.
             errorElement: <RouteErrorFallback />,
             children: [
-              { index: true, element: <LandlordDashboardPage /> },
-              { path: 'properties', element: <PropertyListPage /> },
-              { path: 'properties/new', element: <PropertyFormPage /> },
-              { path: 'properties/:id', element: <PropertyDetailPage /> },
-              { path: 'properties/:id/edit', element: <PropertyFormPage /> },
-              { path: 'properties/:propertyId/rooms/new', element: <RoomFormPage /> },
-              { path: 'rooms/:id', element: <LandlordRoomDetailPage /> },
-              { path: 'rooms/:id/edit', element: <RoomFormPage /> },
-              { path: 'bank-account', element: <BankAccountPage /> },
-              { path: 'rental-requests', element: <LandlordRentalRequestListPage /> },
-              { path: 'rental-requests/:id', element: <LandlordRentalRequestDetailPage /> },
-              { path: 'contracts', element: <LandlordContractListPage /> },
-              { path: 'contracts/new', element: <ContractFormPage /> },
-              { path: 'contracts/:id', element: <LandlordContractDetailPage /> },
-              { path: 'contracts/:id/edit', element: <ContractFormPage /> },
-              { path: 'contracts/:id/invoices/new', element: <InvoiceFormPage /> },
-              { path: 'contracts/:id/settlement', element: <SettlementPage /> },
-              { path: 'invoices', element: <LandlordInvoiceListPage /> },
-              { path: 'invoices/:id', element: <LandlordInvoiceDetailPage /> },
-              { path: 'invoices/:id/edit', element: <InvoiceFormPage /> },
-              { path: 'maintenance-requests', element: <LandlordMaintenanceRequestListPage /> },
-              { path: 'maintenance-requests/:id', element: <LandlordMaintenanceRequestDetailPage /> },
+              { index: true, lazy: lazyRoute(() => import('@/pages/landlord/LandlordDashboardPage')) },
+              { path: 'properties', lazy: lazyRoute(() => import('@/pages/landlord/PropertyListPage')) },
+              { path: 'properties/new', lazy: lazyRoute(() => import('@/pages/landlord/PropertyFormPage')) },
+              { path: 'properties/:id', lazy: lazyRoute(() => import('@/pages/landlord/PropertyDetailPage')) },
+              { path: 'properties/:id/edit', lazy: lazyRoute(() => import('@/pages/landlord/PropertyFormPage')) },
+              { path: 'properties/:propertyId/rooms/new', lazy: lazyRoute(() => import('@/pages/landlord/RoomFormPage')) },
+              { path: 'rooms/:id', lazy: lazyRoute(() => import('@/pages/landlord/LandlordRoomDetailPage')) },
+              { path: 'rooms/:id/edit', lazy: lazyRoute(() => import('@/pages/landlord/RoomFormPage')) },
+              { path: 'bank-account', lazy: lazyRoute(() => import('@/pages/landlord/BankAccountPage')) },
+              { path: 'rental-requests', lazy: lazyRoute(() => import('@/pages/landlord/LandlordRentalRequestListPage')) },
+              { path: 'rental-requests/:id', lazy: lazyRoute(() => import('@/pages/landlord/LandlordRentalRequestDetailPage')) },
+              { path: 'contracts', lazy: lazyRoute(() => import('@/pages/landlord/LandlordContractListPage')) },
+              { path: 'contracts/new', lazy: lazyRoute(() => import('@/pages/landlord/ContractFormPage')) },
+              { path: 'contracts/:id', lazy: lazyRoute(() => import('@/pages/landlord/LandlordContractDetailPage')) },
+              { path: 'contracts/:id/edit', lazy: lazyRoute(() => import('@/pages/landlord/ContractFormPage')) },
+              { path: 'contracts/:id/invoices/new', lazy: lazyRoute(() => import('@/pages/landlord/InvoiceFormPage')) },
+              { path: 'contracts/:id/settlement', lazy: lazyRoute(() => import('@/pages/landlord/SettlementPage')) },
+              { path: 'invoices', lazy: lazyRoute(() => import('@/pages/landlord/LandlordInvoiceListPage')) },
+              { path: 'invoices/:id', lazy: lazyRoute(() => import('@/pages/landlord/LandlordInvoiceDetailPage')) },
+              { path: 'invoices/:id/edit', lazy: lazyRoute(() => import('@/pages/landlord/InvoiceFormPage')) },
+              { path: 'maintenance-requests', lazy: lazyRoute(() => import('@/pages/landlord/LandlordMaintenanceRequestListPage')) },
+              { path: 'maintenance-requests/:id', lazy: lazyRoute(() => import('@/pages/landlord/LandlordMaintenanceRequestDetailPage')) },
               { path: '*', element: <NotFoundPage /> },
             ],
           },
@@ -214,17 +181,17 @@ const routes: RouteObject[] = [
     errorElement: <RouteErrorFallback />,
     children: [
       {
-        element: <AdminLayout />,
+        lazy: lazyRoute(() => import('@/layouts/AdminLayout')),
         children: [
           {
             // Lỗi khi vẽ một trang chỉ thay phần nội dung, giữ menu để sang trang khác.
             errorElement: <RouteErrorFallback />,
             children: [
-              { index: true, element: <AdminDashboardPage /> },
-              { path: 'landlord-applications', element: <LandlordApplicationListPage /> },
-              { path: 'landlord-applications/:id', element: <LandlordApplicationReviewPage /> },
-              { path: 'users', element: <UserListPage /> },
-              { path: 'audit-logs', element: <AuditLogPage /> },
+              { index: true, lazy: lazyRoute(() => import('@/pages/admin/AdminDashboardPage')) },
+              { path: 'landlord-applications', lazy: lazyRoute(() => import('@/pages/admin/LandlordApplicationListPage')) },
+              { path: 'landlord-applications/:id', lazy: lazyRoute(() => import('@/pages/admin/LandlordApplicationReviewPage')) },
+              { path: 'users', lazy: lazyRoute(() => import('@/pages/admin/UserListPage')) },
+              { path: 'audit-logs', lazy: lazyRoute(() => import('@/pages/admin/AuditLogPage')) },
               { path: '*', element: <NotFoundPage /> },
             ],
           },
@@ -234,8 +201,11 @@ const routes: RouteObject[] = [
   },
 ]
 
-// `RootLayout` bọc mọi route để gắn `ScrollRestoration` một lần cho cả ứng dụng.
-const router = createBrowserRouter([{ element: <RootLayout />, children: routes }])
+// `RootLayout` bọc mọi route để gắn `ScrollRestoration` và thanh đang tải trang một lần cho cả ứng dụng.
+// Mở thẳng URL của route tải lười (tải lại trang ở `/landlord`) thì hiện vòng xoay tới khi file của route về xong.
+const router = createBrowserRouter([
+  { element: <RootLayout />, hydrateFallbackElement: <PageLoadingFallback />, children: routes },
+])
 
 export default function App() {
   return (

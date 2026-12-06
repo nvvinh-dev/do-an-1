@@ -1,7 +1,11 @@
-import AdminLayout from '@/layouts/AdminLayout'
-import LandlordLayout from '@/layouts/LandlordLayout'
-import TenantLayout from '@/layouts/TenantLayout'
+import { lazy, Suspense } from 'react'
+import PageLoadingFallback from '@/components/PageLoadingFallback'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
+
+// Tải lười như ở App.tsx, để S1, S2 chỉ tải layout của vai trò đang đăng nhập.
+const AdminLayout = lazy(() => import('@/layouts/AdminLayout'))
+const LandlordLayout = lazy(() => import('@/layouts/LandlordLayout'))
+const TenantLayout = lazy(() => import('@/layouts/TenantLayout'))
 
 /**
  * S1 Tài khoản và S2 Thông báo hiện trong layout của vai trò đang đăng nhập
@@ -10,10 +14,14 @@ import { useCurrentUser } from '@/hooks/useCurrentUser'
 export default function CurrentRoleLayout() {
   const { data: user } = useCurrentUser()
 
-  if (user?.roles.includes('Admin')) {
+  return <Suspense fallback={<PageLoadingFallback />}>{renderRoleLayout(user?.roles)}</Suspense>
+}
+
+function renderRoleLayout(roles: readonly string[] | undefined) {
+  if (roles?.includes('Admin')) {
     return <AdminLayout />
   }
-  if (user?.roles.includes('Landlord')) {
+  if (roles?.includes('Landlord')) {
     return <LandlordLayout />
   }
   return <TenantLayout />
