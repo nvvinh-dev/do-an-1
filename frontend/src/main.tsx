@@ -8,6 +8,9 @@ import { createRoot } from 'react-dom/client'
 import App from '@/App'
 import '@/index.css'
 import { queryClient } from '@/lib/queryClient'
+import { reloadOnStaleChunk } from '@/utils/reloadOnStaleChunk'
+
+reloadOnStaleChunk()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
