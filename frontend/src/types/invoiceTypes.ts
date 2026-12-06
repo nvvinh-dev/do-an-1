@@ -188,6 +188,27 @@ export interface InvoicePreview {
   totalAmount: number
 }
 
+/**
+ * Một dòng của `GET /invoices/billing-queue` (docs/api-design.md mục 9, màn L12). Hợp đồng lập được hóa đơn định kỳ
+ * hôm nay có kỳ và chỉ số cũ như `next-period`, `draftInvoiceId` là `null`; hợp đồng còn hóa đơn định kỳ nháp có
+ * `draftInvoiceId`, sáu trường kỳ và chỉ số cũ là `null`.
+ */
+export interface BillingQueueItem {
+  contractId: number
+  roomCode: string
+  propertyName: string
+  tenantName: string
+  electricityUnitPrice: number
+  waterUnitPrice: number
+  periodStart: string | null
+  periodEnd: string | null
+  daysCharged: number | null
+  daysInMonth: number | null
+  previousElectricityIndex: number | null
+  previousWaterIndex: number | null
+  draftInvoiceId: number | null
+}
+
 /** Body của `POST /invoices/{id}/payment-reports`: số đồng nguyên và ảnh minh chứng (`MinhChungThanhToan`). */
 export interface ReportPaymentRequest {
   reportedAmount: number

@@ -1,6 +1,7 @@
 import { api } from '@/lib/api'
 import type { MeterReading } from '@/types/contractTypes'
 import type {
+  BillingQueueItem,
   InvoiceDetail,
   InvoiceListItem,
   InvoiceListParams,
@@ -19,6 +20,13 @@ import type { PagedResponse } from '@/types/paginationTypes'
 // kỳ mới trước. `month` sai dạng trả `400`.
 export async function getInvoices(params: InvoiceListParams): Promise<PagedResponse<InvoiceListItem>> {
   const response = await api.get<PagedResponse<InvoiceListItem>>('/invoices', { params })
+  return response.data
+}
+
+// Danh sách Chốt số tháng này (L12): hợp đồng lập được hóa đơn định kỳ hôm nay hoặc còn hóa đơn định kỳ nháp, xếp
+// theo tên khu trọ rồi mã phòng, không phân trang. Khu trọ không thuộc Chủ trọ cho danh sách rỗng.
+export async function getBillingQueue(propertyId?: number): Promise<BillingQueueItem[]> {
+  const response = await api.get<BillingQueueItem[]>('/invoices/billing-queue', { params: { propertyId } })
   return response.data
 }
 
