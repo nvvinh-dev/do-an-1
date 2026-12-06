@@ -39,7 +39,12 @@ export default function LandlordInvoiceListPage() {
     <section className="flex flex-col gap-6">
       <PageHeader
         title="Hóa đơn"
-        description="Hóa đơn của các hợp đồng trên khu trọ của bạn. Lập hóa đơn mới ở trang chi tiết hợp đồng."
+        description="Hóa đơn của các hợp đồng trên khu trọ của bạn. Lập hóa đơn hằng tháng cho nhiều phòng ở Chốt số tháng này."
+        action={
+          <Button asChild size="page">
+            <Link to="/landlord/invoices/billing">Chốt số tháng này</Link>
+          </Button>
+        }
       />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

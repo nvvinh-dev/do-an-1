@@ -209,8 +209,7 @@ function PendingActions({ dashboard }: { dashboard: LandlordDashboard }) {
       verb: 'Xác nhận',
     },
     {
-      // Chưa có màn Chốt số tháng này nên tạm mở các hợp đồng đang hiệu lực (docs/frontend-screens.md mục 6).
-      to: '/landlord/contracts?status=DangHieuLuc',
+      to: '/landlord/invoices/billing',
       count: pendingActions.invoicesToCreate,
       title: 'Hợp đồng cần lập hóa đơn tháng này',
       hint: 'Chốt số điện nước rồi lập, phát hành hóa đơn',
