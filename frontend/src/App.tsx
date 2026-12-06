@@ -162,6 +162,7 @@ const routes: RouteObject[] = [
               { path: 'contracts/:id/invoices/new', lazy: lazyRoute(() => import('@/pages/landlord/InvoiceFormPage')) },
               { path: 'contracts/:id/settlement', lazy: lazyRoute(() => import('@/pages/landlord/SettlementPage')) },
               { path: 'invoices', lazy: lazyRoute(() => import('@/pages/landlord/LandlordInvoiceListPage')) },
+              { path: 'invoices/billing', lazy: lazyRoute(() => import('@/pages/landlord/BillingPage')) },
               { path: 'invoices/:id', lazy: lazyRoute(() => import('@/pages/landlord/LandlordInvoiceDetailPage')) },
               { path: 'invoices/:id/edit', lazy: lazyRoute(() => import('@/pages/landlord/InvoiceFormPage')) },
               { path: 'maintenance-requests', lazy: lazyRoute(() => import('@/pages/landlord/LandlordMaintenanceRequestListPage')) },
