@@ -42,6 +42,7 @@ const FIELD_LABELS: Record<string, string> = {
   Name: 'Tên khoản',
   Note: 'Ghi chú',
   PaidAmount: 'Đã thanh toán',
+  PaymentCode: 'Mã giao dịch',
   PaymentReportId: 'Mã lượt báo thanh toán',
   PeriodEnd: 'Đến ngày',
   PeriodStart: 'Từ ngày',
