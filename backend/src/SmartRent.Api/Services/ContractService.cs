@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using SmartRent.Api.Contracts;
 using SmartRent.Domain;
 using SmartRent.Domain.Entities;
 using SmartRent.Domain.Enums;
+using SmartRent.Infrastructure.Payments;
 using SmartRent.Infrastructure.Persistence;
 
 namespace SmartRent.Api.Services;
@@ -28,12 +30,18 @@ public class ContractService
     private readonly AppDbContext _db;
     private readonly AuditLogger _auditLogger;
     private readonly Notifier _notifier;
+    private readonly PaymentGatewayOptions _paymentGateway;
 
-    public ContractService(AppDbContext db, AuditLogger auditLogger, Notifier notifier)
+    public ContractService(
+        AppDbContext db,
+        AuditLogger auditLogger,
+        Notifier notifier,
+        IOptions<PaymentGatewayOptions> paymentGateway)
     {
         _db = db;
         _auditLogger = auditLogger;
         _notifier = notifier;
+        _paymentGateway = paymentGateway.Value;
     }
 
     /// <summary>FR-31, FR-33, FR-90: lập hợp đồng nháp từ một yêu cầu thuê đã duyệt, chốt cứng điều khoản (BR-12).</summary>
@@ -253,7 +261,7 @@ public class ContractService
 
         if (contract.ConfirmByTenant(now))
         {
-            OnActivated(contract);
+            OnActivated(contract, _notifier);
         }
 
         return await SaveActivationAsync(cancellationToken);
@@ -348,7 +356,7 @@ public class ContractService
                 DepositReceivedMethod = method.ToString()
             });
 
-        OnActivated(contract);
+        OnActivated(contract, _notifier);
 
         return await SaveActivationAsync(cancellationToken);
     }
@@ -707,9 +715,10 @@ public class ContractService
 
         // BR-26, FR-79: mã VietQR cho tiền cọc chỉ dành cho người thuê đứng tên, khi hợp đồng chờ nhận cọc và còn hạn giữ
         // chỗ. Số tiền và nội dung chuyển khoản do server tính.
+        var canPayDeposit = viewerIsTenant && contract.CanTransferDeposit(DateTimeOffset.UtcNow);
+
         PaymentQrResponse? paymentQr =
-            viewerIsTenant
-            && contract.CanTransferDeposit(DateTimeOffset.UtcNow)
+            canPayDeposit
             && landlord is { BankBin: { } bankBin, BankAccountNumber: { } accountNumber, BankAccountName: { } accountName }
                 ? new PaymentQrResponse(bankBin, accountNumber, accountName, contract.DepositAmount, $"SMARTRENT COC{contract.Id}")
                 : null;
@@ -776,6 +785,7 @@ public class ContractService
             contract.ChangeRequestedAt,
             contract.HoldDeadline,
             paymentQr,
+            GatewayPaymentAvailable: canPayDeposit && _paymentGateway.IsEnabled,
             depositRefund,
             contract.IsAwaitingDepositRefund,
             SettlementService.MoveOutNoticeOf(contract),
@@ -1102,14 +1112,17 @@ public class ContractService
         }
     }
 
-    /// <summary>FR-35: hợp đồng có hiệu lực thì phòng chuyển Đang thuê và cả hai bên nhận thông báo.</summary>
-    private void OnActivated(Contract contract)
+    /// <summary>
+    /// FR-35: hợp đồng có hiệu lực thì phòng chuyển Đang thuê và cả hai bên nhận thông báo. Dùng chung với ghi nhận cọc qua
+    /// cổng thanh toán (<see cref="PaymentService"/>). Cần nạp Room và Property.
+    /// </summary>
+    internal static void OnActivated(Contract contract, Notifier notifier)
     {
         contract.Room.OccupancyStatus = RoomOccupancyStatus.DangThue;
 
         foreach (var recipient in new[] { contract.TenantUserId, contract.Room.Property.LandlordUserId })
         {
-            _notifier.Notify(
+            notifier.Notify(
                 recipient,
                 "HopDongCoHieuLuc",
                 "Hợp đồng đã có hiệu lực",

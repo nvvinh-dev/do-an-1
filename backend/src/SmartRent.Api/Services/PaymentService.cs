@@ -23,15 +23,6 @@ public class PaymentService
 
     private const string TransactionNotFoundMessage = "Không tìm thấy giao dịch.";
 
-    /// <summary>
-    /// Ghi nhận tiền cọc qua cổng (database-design mục 6.4, kích hoạt hợp đồng như khi Chủ trọ xác nhận cọc) thuộc thẻ
-    /// "Ghi nhận tiền cọc qua cổng". Tới khi có phần đó, tạo giao dịch tiền cọc trả 409 để không có giao dịch cọc nào
-    /// thành công mà không được ghi nhận.
-    /// </summary>
-    private static readonly bool DepositRecordingAvailable = false;
-
-    private const string DepositRecordingUnavailableMessage = "Cổng thanh toán chưa nhận trả tiền cọc.";
-
     private readonly AppDbContext _db;
     private readonly AuditLogger _auditLogger;
     private readonly Notifier _notifier;
@@ -276,8 +267,9 @@ public class PaymentService
             }
         }
 
-        // Ghi nhận hóa đơn đổi dòng hóa đơn (xmin): Chủ trọ sửa hoặc hủy chính hóa đơn này cùng lúc thì một bên nhận
-        // DbUpdateConcurrencyException, ConcurrencyConflictExceptionHandler trả 409 và không có gì được lưu.
+        // Ghi nhận hóa đơn đổi dòng hóa đơn, ghi nhận cọc đổi dòng hợp đồng (xmin): Chủ trọ sửa hoặc hủy chính hóa đơn này,
+        // hay xác nhận cọc tay, thu hồi, hủy chính hợp đồng này cùng lúc thì một bên nhận DbUpdateConcurrencyException,
+        // ConcurrencyConflictExceptionHandler trả 409 và không có gì được lưu.
         await _db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -354,11 +346,6 @@ public class PaymentService
                 "Chỉ trả tiền cọc qua cổng được khi hợp đồng đang chờ nhận cọc, có tiền cọc và chưa quá hạn giữ chỗ.");
         }
 
-        if (!DepositRecordingAvailable)
-        {
-            return ServiceResult<Payable>.Fail(StatusCodes.Status409Conflict, DepositRecordingUnavailableMessage);
-        }
-
         return ServiceResult<Payable>.Ok(
             new Payable(PaymentTransactionPurpose.TienCoc, contract.Id, contract.DepositAmount, pending));
     }
@@ -432,9 +419,10 @@ public class PaymentService
     }
 
     /// <summary>
-    /// FR-152: hợp đồng không còn chờ nhận cọc, đã quá hạn giữ chỗ hoặc tiền cọc khác số tiền giao dịch thì giao dịch Thất
-    /// bại. Phần ghi nhận cọc chưa có (<see cref="DepositRecordingAvailable"/>), nên không có giao dịch cọc nào được tạo để
-    /// tới bước này; nếu có thì cũng Thất bại, không bao giờ Thành công mà không ghi nhận tiền.
+    /// FR-148, FR-152: hợp đồng vẫn chờ nhận cọc, còn hạn giữ chỗ và tiền cọc bằng số tiền giao dịch thì ghi nhận cọc —
+    /// thời điểm nhận là lúc ghi nhận, hình thức Cổng thanh toán — hợp đồng sang Đang hiệu lực, phòng sang Đang thuê như khi
+    /// Chủ trọ xác nhận cọc; ghi nhật ký <c>GhiNhanCocQuaCong</c> với người tạo giao dịch là người thực hiện, hai bên nhận
+    /// <c>CocQuaCongThanhCong</c> và <c>HopDongCoHieuLuc</c>. Ngược lại giao dịch Thất bại, không ghi nhận tiền.
     /// </summary>
     private async Task RecordDepositPaymentAsync(
         PaymentTransaction payment,
@@ -446,14 +434,57 @@ public class PaymentService
 
         var contract = await _db.Contracts
             .Include(c => c.RentalRequest)
+            .Include(c => c.Room)
+            .ThenInclude(r => r.Property)
             .FirstAsync(c => c.Id == payment.ContractId, cancellationToken);
 
-        payment.Fail(
-            contract.CanTransferDeposit(now) && contract.DepositAmount == payment.Amount
-                ? DepositRecordingUnavailableMessage
-                : "Hợp đồng không còn chờ nhận cọc.",
-            gatewayTransactionNo,
-            now);
+        if (!contract.CanRecordGatewayDeposit(payment.Amount, now))
+        {
+            payment.Fail("Hợp đồng không còn chờ nhận cọc.", gatewayTransactionNo, now);
+            return;
+        }
+
+        var previousStatus = contract.Status;
+
+        contract.RecordGatewayDeposit(payment, now);
+        payment.Succeed(gatewayTransactionNo, now);
+
+        // BR-23
+        _auditLogger.Write(
+            payment.PayerUserId,
+            "GhiNhanCocQuaCong",
+            nameof(Contract),
+            contract.Id,
+            new { Status = previousStatus.ToString() },
+            new
+            {
+                PaymentCode = payment.Code,
+                payment.Amount,
+                contract.DepositReceivedAt,
+                Status = contract.Status.ToString()
+            });
+
+        var room = ContractService.RoomLabel(contract);
+
+        _notifier.Notify(
+            contract.TenantUserId,
+            "CocQuaCongThanhCong",
+            "Trả tiền cọc qua cổng thành công",
+            $"Bạn đã trả tiền cọc {Money(payment.Amount)} cho hợp đồng thuê phòng {room} qua cổng thanh toán " +
+            $"(mã giao dịch {payment.Code}).",
+            nameof(Contract),
+            contract.Id);
+
+        _notifier.Notify(
+            contract.Room.Property.LandlordUserId,
+            "CocQuaCongThanhCong",
+            "Người thuê trả tiền cọc qua cổng",
+            $"Người thuê phòng {room} đã trả tiền cọc {Money(payment.Amount)} qua cổng thanh toán " +
+            $"(mã giao dịch {payment.Code}). Hệ thống đã ghi nhận cọc, bạn không cần xác nhận.",
+            nameof(Contract),
+            contract.Id);
+
+        ContractService.OnActivated(contract, _notifier);
     }
 
     /// <summary>
