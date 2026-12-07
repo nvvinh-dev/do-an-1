@@ -23,6 +23,8 @@ import { getApiErrorInfo } from '@/lib/apiError'
 import { createInvoice, issueInvoice } from '@/services/invoiceService'
 import type { BillingQueueItem, PeriodicInvoiceRequest } from '@/types/invoiceTypes'
 import {
+  billingRowKey,
+  emptyBillingRow,
   formatBillingBatchSummary,
   getBillingRow,
   getBillingRowState,
@@ -47,6 +49,14 @@ interface IssueJob {
   invoiceId: number
 }
 
+/**
+ * Khóa của nháp vừa lưu: hợp đồng kèm kỳ của dòng lúc lưu. Hợp đồng chậm lập nhiều kỳ quay lại danh sách với kỳ kế
+ * tiếp sau khi phát hành nháp; kỳ khác nên không khớp nháp cũ đã phát hành.
+ */
+function savedDraftKey(item: BillingQueueItem): string {
+  return `${item.contractId}:${item.periodStart}`
+}
+
 function parsePropertyId(value: string | null): number | undefined {
   return value !== null && /^\d+$/.test(value) ? Number(value) : undefined
 }
@@ -64,12 +74,15 @@ export default function BillingPage() {
   const queueQuery = useBillingQueue(propertyId)
   const propertiesQuery = usePropertyList(false)
 
-  const { control, trigger, getValues } = useForm<BillingFormValues>({ mode: 'onTouched', defaultValues: { rows: {} } })
+  const { control, trigger, getValues, getFieldState, setValue } = useForm<BillingFormValues>({
+    mode: 'onTouched',
+    defaultValues: { rows: {} },
+  })
   const formValues = useWatch({ control })
 
-  // Hóa đơn nháp vừa lưu ở lượt trước, theo hợp đồng; hóa đơn vừa phát hành. Danh sách tải lại xong thì hai tập này
-  // trùng với dữ liệu server, giữ lại cũng không sao.
-  const [savedDrafts, setSavedDrafts] = useState<ReadonlyMap<number, number>>(new Map())
+  // Hóa đơn nháp vừa lưu ở lượt trước, theo hợp đồng và kỳ (`savedDraftKey`); hóa đơn vừa phát hành. Danh sách tải lại
+  // xong thì hai tập này trùng với dữ liệu server, giữ lại cũng không sao.
+  const [savedDrafts, setSavedDrafts] = useState<ReadonlyMap<string, number>>(new Map())
   const [issuedIds, setIssuedIds] = useState<ReadonlySet<number>>(new Set())
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
   const [rowErrors, setRowErrors] = useState<ReadonlyMap<number, RowError>>(new Map())
@@ -93,7 +106,9 @@ export default function BillingPage() {
       runSequentially(jobs, async (job) => {
         const invoice = await createInvoice(job.item.contractId, job.request)
         // Ghi nhận ngay từng dòng xong, để lượt bị ngắt giữa chừng cũng không gửi lại dòng đã lưu.
-        setSavedDrafts((current) => new Map(current).set(job.item.contractId, invoice.id))
+        setSavedDrafts((current) => new Map(current).set(savedDraftKey(job.item), invoice.id))
+        // Xóa ô nhập của dòng đã lưu, để kỳ kế tiếp của hợp đồng (nếu còn) quay lại với ô trống, không mang số kỳ này.
+        setValue(`rows.${billingRowKey(job.item.contractId)}`, emptyBillingRow())
       }),
     {
       onSuccess: (results) => {
@@ -131,7 +146,7 @@ export default function BillingPage() {
 
   const isRunning = saveMutation.isPending || issueMutation.isPending
   const queue = queueQuery.data ?? []
-  const draftIdOf = (item: BillingQueueItem) => item.draftInvoiceId ?? savedDrafts.get(item.contractId) ?? null
+  const draftIdOf = (item: BillingQueueItem) => item.draftInvoiceId ?? savedDrafts.get(savedDraftKey(item)) ?? null
   // Nháp vừa phát hành rời danh sách ngay, không chờ tải lại.
   const rows = queue.filter((item) => {
     const draftId = draftIdOf(item)
@@ -147,7 +162,20 @@ export default function BillingPage() {
     .filter((job) => selectedIds.has(job.invoiceId))
   const allDraftsSelected = draftRows.length > 0 && selectedJobs.length === draftRows.length
   const rowIds = new Set(rows.map((item) => item.contractId))
-  const orphanErrors = [...rowErrors].filter(([contractId]) => !rowIds.has(contractId))
+  // Chỉ xét khi danh sách đã tải xong: lúc đang tải, dòng nào cũng chưa có nên lỗi nào cũng giống như đã rời danh sách.
+  const orphanErrors =
+    queueQuery.isSuccess && !queueQuery.isFetching
+      ? [...rowErrors].filter(([contractId]) => !rowIds.has(contractId))
+      : []
+
+  // Form ở chế độ `onTouched` và nút lưu gọi `trigger()` thay cho `handleSubmit`, nên ô báo lỗi lúc lưu mà chưa rời lần
+  // nào không tự kiểm lại khi gõ. Dòng đang có ô lỗi thì kiểm lại cả hai ô sau mỗi lần sửa, để lỗi mất ngay khi nhập
+  // đúng và lỗi "ô còn lại bắt buộc" cũng cập nhật theo.
+  const revalidateRow = (contractId: number) => {
+    const key = billingRowKey(contractId)
+    const names = [`rows.${key}.currentElectricityIndex`, `rows.${key}.currentWaterIndex`] as const
+    if (names.some((name) => getFieldState(name).invalid)) void trigger([...names])
+  }
 
   const handleSave = async () => {
     if (isRunning || uploadingCount > 0) return
@@ -178,6 +206,9 @@ export default function BillingPage() {
     if (value) next.set('propertyId', value)
     else next.delete('propertyId')
     setSearchParams(next, { replace: true })
+    // Lỗi của khu cũ không còn dòng để hiện; xóa để chúng không thành "đã rời danh sách" ở khu mới.
+    setRowErrors(new Map())
+    setNotice(null)
   }
 
   return (
@@ -268,6 +299,7 @@ export default function BillingPage() {
                           error={rowErrors.get(item.contractId)?.message ?? null}
                           disabled={isRunning}
                           onUploadingChange={(uploading) => setUploadingCount((count) => count + (uploading ? 1 : -1))}
+                          onRowChange={() => revalidateRow(item.contractId)}
                         />
                       )
                     })}

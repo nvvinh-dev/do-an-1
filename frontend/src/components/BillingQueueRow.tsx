@@ -37,6 +37,8 @@ interface BillingQueueRowProps {
   error: string | null
   disabled: boolean
   onUploadingChange: (uploading: boolean) => void
+  /** Gọi sau mỗi lần sửa ô của dòng, để trang kiểm lại dòng đang báo lỗi. */
+  onRowChange: () => void
 }
 
 const cellClass = 'align-top max-md:block md:px-3 md:py-3'
@@ -55,6 +57,7 @@ export default function BillingQueueRow({
   error,
   disabled,
   onUploadingChange,
+  onRowChange,
 }: BillingQueueRowProps) {
   const roomLabel = `Phòng ${item.roomCode}`
   const key = billingRowKey(item.contractId)
@@ -155,6 +158,7 @@ export default function BillingQueueRow({
                 showPhoto={showPhotos}
                 disabled={disabled}
                 onUploadingChange={onUploadingChange}
+                onRowChange={onRowChange}
               />
             </td>
           ))}
@@ -192,10 +196,11 @@ interface MeterCellProps {
   showPhoto: boolean
   disabled: boolean
   onUploadingChange: (uploading: boolean) => void
+  onRowChange: () => void
 }
 
 /** Ô chỉ số mới của một đồng hồ, chỉ số cũ và tiền tạm tính (chỉ để đối chiếu, mục 1), ảnh đồng hồ tùy chọn. */
-function MeterCell({ item, control, kind, showPhoto, disabled, onUploadingChange }: MeterCellProps) {
+function MeterCell({ item, control, kind, showPhoto, disabled, onUploadingChange, onRowChange }: MeterCellProps) {
   const text = METER_TEXT[kind]
   const key = billingRowKey(item.contractId)
   const id = `billing-${kind}-${item.contractId}`
@@ -226,10 +231,15 @@ function MeterCell({ item, control, kind, showPhoto, disabled, onUploadingChange
               className="tabular-nums"
               disabled={disabled}
               aria-invalid={fieldState.invalid}
+              onChange={(event) => {
+                field.onChange(event)
+                onRowChange()
+              }}
               onBlur={() => {
                 const normalized = normalizeMeterIndex(field.value).replace('.', ',')
                 if (normalized !== field.value) field.onChange(normalized)
                 field.onBlur()
+                onRowChange()
               }}
             />
             <FieldDescription className="text-xs">
@@ -262,7 +272,10 @@ function MeterCell({ item, control, kind, showPhoto, disabled, onUploadingChange
             <ImageUploader
               purpose="AnhDongHo"
               value={field.value}
-              onChange={field.onChange}
+              onChange={(photos) => {
+                field.onChange(photos)
+                onRowChange()
+              }}
               disabled={disabled}
               onUploadingChange={onUploadingChange}
               imageLabel={`${text.photoLabel} phòng ${item.roomCode}`}
