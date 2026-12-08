@@ -21,6 +21,7 @@ import DetailCard, { DetailRow } from '@/components/DetailCard'
 import DetailHeader from '@/components/DetailHeader'
 import DetailLayout from '@/components/DetailLayout'
 import { Fact } from '@/components/FactList'
+import GatewayPayButton from '@/components/GatewayPayButton'
 import MoveOutNoticeCard from '@/components/MoveOutNoticeCard'
 import PartyText, { PhoneLink } from '@/components/PartyText'
 import SendMoveOutNoticeDialog from '@/components/SendMoveOutNoticeDialog'
@@ -195,6 +196,14 @@ function ContractDetailContent({ contract }: { contract: ContractDetail }) {
       >
         <ContractStatusNotice contract={contract} today={today} now={now} confirmActions={confirmActions} />
 
+        {/* Server chỉ trả `gatewayPaymentAvailable` = `true` khi còn trong hạn giữ chỗ; trang mở qua mốc hạn thì cũng ẩn
+            như mã VietQR, vì `POST /payments` lúc này trả `409`. */}
+        <GatewayPayButton
+          request={{ contractId: contract.id }}
+          amount={contract.depositAmount}
+          available={contract.gatewayPaymentAvailable && !isHoldExpired(contract.holdExpiresAt, now)}
+        />
+
         {/* Server chỉ trả `paymentQr` cho hợp đồng chờ nhận cọc của người thuê đứng tên. Quá hạn giữ chỗ thì
             không hiện mã kể cả khi dữ liệu còn `paymentQr` (tải trước mốc hạn, tác vụ định kỳ chưa chạy):
             xác nhận cọc đã bị chặn, tiền chuyển lúc này không được ghi nhận là cọc. */}
@@ -353,12 +362,17 @@ function ContractStatusNotice({ contract, today, now, confirmActions }: Contract
     case 'ChoNhanCoc':
       return (
         <Alert>
-          <AlertTitle>Chờ Chủ trọ xác nhận đã nhận cọc</AlertTitle>
+          <AlertTitle>
+            {contract.gatewayPaymentAvailable ? 'Chờ bạn trả tiền cọc' : 'Chờ Chủ trọ xác nhận đã nhận cọc'}
+          </AlertTitle>
           <AlertDescription>
             <p>
               Bạn đã đồng ý điều khoản. Chuyển tiền cọc {formatCurrency(contract.depositAmount)} cho Chủ trọ
               {contract.paymentQr && ' bằng mã VietQR bên dưới'}; hợp đồng có hiệu lực khi Chủ trọ xác nhận đã nhận đủ cọc.
             </p>
+            {contract.gatewayPaymentAvailable && (
+              <p>Hoặc trả qua cổng thanh toán bên dưới: giao dịch thành công thì hợp đồng có hiệu lực ngay.</p>
+            )}
             <HoldDeadline holdExpiresAt={contract.holdExpiresAt} />
           </AlertDescription>
         </Alert>

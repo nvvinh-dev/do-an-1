@@ -18,6 +18,8 @@ const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   TuChoiThanhToan: 'Từ chối xác nhận thanh toán',
   TuChotBangThanhLy: 'Tự chốt bảng thanh lý',
   HoanTatThanhLy: 'Hoàn tất thanh lý',
+  GhiNhanThanhToanQuaCong: 'Ghi nhận thanh toán qua cổng',
+  GhiNhanCocQuaCong: 'Ghi nhận cọc qua cổng',
 }
 
 const AUDIT_ENTITY_TYPE_LABELS: Record<AuditEntityType, string> = {

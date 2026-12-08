@@ -49,6 +49,8 @@ export const AUDIT_ACTIONS = [
   'TuChoiThanhToan',
   'TuChotBangThanhLy',
   'HoanTatThanhLy',
+  'GhiNhanThanhToanQuaCong',
+  'GhiNhanCocQuaCong',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

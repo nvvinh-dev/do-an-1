@@ -1,5 +1,14 @@
-/** Hình thức tiền của nhận cọc, hoàn cọc và hoàn tất thanh lý (docs/api-design.md mục 8, "Hình thức tiền"). */
+/** Hình thức tiền Chủ trọ chọn khi nhận cọc, hoàn cọc và hoàn tất thanh lý (docs/api-design.md mục 8, "Hình thức tiền"). */
 export type PaymentMethod = 'TienMat' | 'ChuyenKhoan'
+
+/**
+ * Hình thức nhận cọc server trả về: ngoài hai hình thức Chủ trọ chọn, `CongThanhToan` do hệ thống ghi khi người
+ * thuê trả cọc qua cổng thanh toán giả lập (BR-29).
+ */
+export type DepositReceivedMethod = PaymentMethod | 'CongThanhToan'
+
+/** Body `POST /payments`: đúng một trong hai trường; server tự tính số tiền (docs/api-design.md mục 9.2). */
+export type CreatePaymentRequest = { invoiceId: number } | { contractId: number }
 
 /**
  * Trường `paymentQr` của hợp đồng chờ nhận cọc và hóa đơn chưa thanh toán (docs/api-design.md mục 9.1).
