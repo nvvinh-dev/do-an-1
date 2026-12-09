@@ -122,6 +122,8 @@ public class FilesController : ControllerBase
             => User.IsInRole(AppRoles.Tenant),
         FilePurpose.AnhKhuTro or FilePurpose.AnhPhong or FilePurpose.AnhDongHo or FilePurpose.AnhHuHong
             => User.IsInRole(AppRoles.Landlord),
+        FilePurpose.AnhKhieuNai
+            => User.IsInRole(AppRoles.Tenant) || User.IsInRole(AppRoles.Landlord),
         _ => false
     };
 }
