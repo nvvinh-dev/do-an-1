@@ -42,6 +42,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
     public DbSet<RoommateBlock> RoommateBlocks => Set<RoommateBlock>();
     public DbSet<MaintenanceRequest> MaintenanceRequests => Set<MaintenanceRequest>();
     public DbSet<MaintenanceRequestImage> MaintenanceRequestImages => Set<MaintenanceRequestImage>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<ComplaintSupplement> ComplaintSupplements => Set<ComplaintSupplement>();
+    public DbSet<ComplaintImage> ComplaintImages => Set<ComplaintImage>();
 
     /// <summary>Số tiền: numeric(14,2).</summary>
     private const string Money = "numeric(14,2)";
@@ -65,6 +68,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
         ConfigureNotificationsAndAuditLogs(builder);
         ConfigureRoommates(builder);
         ConfigureMaintenanceRequests(builder);
+        ConfigureComplaints(builder);
     }
 
     // ------------------------------------------------------------- Identity
@@ -831,6 +835,128 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
             entity.HasOne(i => i.MaintenanceRequest)
                   .WithMany(m => m.Images)
                   .HasForeignKey(i => i.MaintenanceRequestId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    // ------------------------------------------- Khiếu nại (BP-13, Phase 2)
+
+    private static void ConfigureComplaints(ModelBuilder builder)
+    {
+        builder.Entity<Complaint>(entity =>
+        {
+            entity.Property(c => c.TargetType).HasConversion<string>().IsRequired();
+            entity.Property(c => c.Category).HasConversion<string>().IsRequired();
+            entity.Property(c => c.Status).HasConversion<string>().IsRequired();
+            entity.Property(c => c.Description).IsRequired();
+
+            // text[]: mỗi phần tử là tên biện pháp.
+            entity.PrimitiveCollection(c => c.ResolutionActions)
+                  .ElementType(e => e.HasConversion<string>());
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_complaints_target_type",
+                    $"target_type IN ({EnumValues<ComplaintTargetType>()})");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_category",
+                    $"category IN ({EnumValues<ComplaintCategory>()})");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_status",
+                    $"status IN ({EnumValues<ComplaintStatus>()})");
+
+                // Ít nhất một biện pháp, mỗi phần tử thuộc danh mục; chỉ có khi DaXuLy (database-design mục 12.1).
+                t.HasCheckConstraint(
+                    "ck_complaints_resolution_actions",
+                    "resolution_actions IS NULL OR (cardinality(resolution_actions) >= 1"
+                    + $" AND resolution_actions <@ ARRAY[{EnumValues<ComplaintResolutionAction>()}]::text[])");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_resolution_actions_da_xu_ly",
+                    "(status = 'DaXuLy') = (resolution_actions IS NOT NULL)");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_resolution_note",
+                    "status NOT IN ('DaXuLy', 'BacBo') OR resolution_note IS NOT NULL");
+            });
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.ComplainantUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.AccusedUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.AcceptedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.ResolvedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // FR-158: một khiếu nại đang mở mỗi đối tượng mỗi người; lớp chặn cuối khi hai request tới cùng lúc.
+            entity.HasIndex(c => new { c.ComplainantUserId, c.TargetType, c.TargetId })
+                  .IsUnique()
+                  .HasFilter("status IN ('ChoXuLy', 'DangXemXet', 'ChoBoSung')")
+                  .HasDatabaseName("ux_complaints_complainant_target_dang_mo");
+
+            // Người gửi xem khiếu nại của mình. Khai báo tường minh vì EF coi chỉ mục unique có điều kiện ở trên
+            // đã phủ khóa ngoại và không tự tạo, trong khi chỉ mục đó chỉ chứa khiếu nại đang mở.
+            entity.HasIndex(c => c.ComplainantUserId);
+
+            // Danh sách của Admin, đếm trên dashboard
+            entity.HasIndex(c => new { c.Status, c.CreatedAt });
+
+            // Admin và người gửi có thể thao tác cùng lúc (bổ sung đúng lúc bác bỏ): bên lưu sau nhận 409.
+            ConfigureRowVersion(entity);
+        });
+
+        builder.Entity<ComplaintSupplement>(entity =>
+        {
+            entity.Property(s => s.RequestNote).IsRequired();
+
+            entity.HasOne(s => s.Complaint)
+                  .WithMany(c => c.Supplements)
+                  .HasForeignKey(s => s.ComplaintId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(s => s.RequestedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // Mỗi khiếu nại tối đa một lần yêu cầu đang chờ. Đặt tên riêng để khai báo được thêm chỉ mục thường
+            // trên cùng cột ngay dưới.
+            entity.HasIndex(s => s.ComplaintId, "ux_complaint_supplements_complaint_dang_cho")
+                  .IsUnique()
+                  .HasFilter("responded_at IS NULL")
+                  .HasDatabaseName("ux_complaint_supplements_complaint_dang_cho");
+
+            // Liệt kê các lần theo khiếu nại; quét lần chờ quá 168 giờ
+            entity.HasIndex(s => s.ComplaintId);
+        });
+
+        builder.Entity<ComplaintImage>(entity =>
+        {
+            entity.Property(i => i.Url).IsRequired();
+
+            entity.HasOne(i => i.Complaint)
+                  .WithMany(c => c.Images)
+                  .HasForeignKey(i => i.ComplaintId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(i => i.ComplaintSupplement)
+                  .WithMany(s => s.Images)
+                  .HasForeignKey(i => i.ComplaintSupplementId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
     }

@@ -18,6 +18,12 @@ public class AppUser : IdentityUser<long>
     public DateTimeOffset RegisteredAt { get; set; }
 
     /// <summary>
+    /// Lúc Admin cấm Chủ trọ đăng tin bằng biện pháp Ẩn mọi tin khi xử lý khiếu nại (FR-167); null khi không bị cấm.
+    /// Khác null thì Chủ trọ không bật hiển thị được phòng nào.
+    /// </summary>
+    public DateTimeOffset? ListingSuspendedAt { get; set; }
+
+    /// <summary>
     /// Tài khoản nhận tiền của Chủ trọ (BR-26). Ba cột cùng có giá trị hoặc cùng null;
     /// null thì hệ thống không hiển thị mã VietQR.
     /// </summary>
