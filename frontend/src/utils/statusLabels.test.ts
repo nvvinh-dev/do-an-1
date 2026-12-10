@@ -12,6 +12,7 @@ describe('getStatusDisplay', () => {
     expect(getStatusDisplay('paymentReport', 'TuChoiXacNhan')).toEqual({ label: 'Bị từ chối', tone: 'danger' })
     expect(getStatusDisplay('landlordApplication', 'DaThuHoi')).toEqual({ label: 'Đã thu hồi', tone: 'danger' })
     expect(getStatusDisplay('userAccount', 'BiKhoa')).toEqual({ label: 'Đã khóa', tone: 'danger' })
+    expect(getStatusDisplay('complaint', 'DangXemXet')).toEqual({ label: 'Đang xem xét', tone: 'info' })
     expect(getStatusDisplay('roommateInvitation', 'DaRut')).toEqual({ label: 'Đã rút', tone: 'neutral' })
   })
 

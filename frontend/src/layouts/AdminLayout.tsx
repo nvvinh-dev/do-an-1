@@ -1,4 +1,4 @@
-import { FileUser, History, LayoutGrid, UsersRound } from 'lucide-react'
+import { FileUser, History, LayoutGrid, ShieldAlert, UsersRound } from 'lucide-react'
 import { useAdminDashboard } from '@/hooks/useAdminDashboard'
 import SidebarLayout, { type SidebarNavGroup } from '@/layouts/SidebarLayout'
 
@@ -24,6 +24,7 @@ export default function AdminLayout() {
           countLabel: 'hồ sơ chờ duyệt',
           countSearch: '?status=ChoDuyet',
         },
+        { label: 'Khiếu nại', to: '/admin/complaints', icon: ShieldAlert, tint: 'rose' },
         { label: 'Tài khoản', to: '/admin/users', icon: UsersRound, tint: 'emerald' },
         { label: 'Nhật ký', to: '/admin/audit-logs', icon: History, tint: 'slate' },
       ],
