@@ -184,6 +184,45 @@ public class Complaint
         ResolvedByUserId = adminUserId;
     }
 
+    /// <summary>
+    /// Biện pháp đầu tiên không áp dụng được cho khiếu nại này theo đối tượng và người bị khiếu nại (api-design mục 19);
+    /// null khi mọi biện pháp đều đúng.
+    /// </summary>
+    /// <param name="accusedIsLandlord">Người bị khiếu nại đang có vai trò Chủ trọ.</param>
+    public ComplaintResolutionAction? FirstInapplicableAction(
+        IEnumerable<ComplaintResolutionAction> actions,
+        bool accusedIsLandlord)
+    {
+        foreach (var action in actions)
+        {
+            var applicable = action switch
+            {
+                ComplaintResolutionAction.CanhCao or ComplaintResolutionAction.KhoaTaiKhoan
+                    => AccusedUserId is not null,
+                ComplaintResolutionAction.AnTin or ComplaintResolutionAction.GoAnTin
+                    => TargetType == ComplaintTargetType.Room,
+                ComplaintResolutionAction.AnMoiTin or ComplaintResolutionAction.ThuHoiVaiTroChuTro
+                    => AccusedUserId is not null && accusedIsLandlord,
+                // Chỉ Chủ trọ khiếu nại phòng của mình mới không có người bị khiếu nại (FR-157).
+                ComplaintResolutionAction.GoAnMoiTin => AccusedUserId is null,
+                _ => throw new ArgumentOutOfRangeException(nameof(actions), action, "Biện pháp chưa khai báo.")
+            };
+
+            if (!applicable)
+            {
+                return action;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Các cặp biện pháp trái nhau hoặc trùng việc, không chọn cùng lúc được (api-design mục 19).</summary>
+    public static bool HasConflictingActions(IReadOnlyCollection<ComplaintResolutionAction> actions)
+        => actions.Contains(ComplaintResolutionAction.GoAnTin)
+           && (actions.Contains(ComplaintResolutionAction.AnTin)
+               || actions.Contains(ComplaintResolutionAction.GoAnMoiTin));
+
     /// <summary>ChoBoSung quá 168 giờ → DaDong; lần yêu cầu đang chờ giữ nguyên, không có phần bổ sung.</summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="ShouldAutoClose"/> sai — lỗi lập trình.</exception>
     public void AutoClose(DateTimeOffset now)

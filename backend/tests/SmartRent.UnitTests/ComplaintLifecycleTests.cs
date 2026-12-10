@@ -200,6 +200,61 @@ public class ComplaintLifecycleTests
         Assert.Equal(ComplaintStatus.DangXemXet, complaint.Status);
     }
 
+    /// <summary>Biện pháp nào áp dụng được cho khiếu nại nào — bảng biện pháp ở api-design mục 19.</summary>
+    [Theory]
+    [InlineData(ComplaintResolutionAction.CanhCao, ComplaintTargetType.Invoice, true, false, true)]
+    [InlineData(ComplaintResolutionAction.CanhCao, ComplaintTargetType.Room, false, false, false)]
+    [InlineData(ComplaintResolutionAction.KhoaTaiKhoan, ComplaintTargetType.RoommateProfile, true, false, true)]
+    [InlineData(ComplaintResolutionAction.KhoaTaiKhoan, ComplaintTargetType.Room, false, false, false)]
+    [InlineData(ComplaintResolutionAction.AnTin, ComplaintTargetType.Room, true, true, true)]
+    [InlineData(ComplaintResolutionAction.AnTin, ComplaintTargetType.Contract, true, true, false)]
+    [InlineData(ComplaintResolutionAction.GoAnTin, ComplaintTargetType.Room, false, false, true)]
+    [InlineData(ComplaintResolutionAction.GoAnTin, ComplaintTargetType.MaintenanceRequest, true, true, false)]
+    [InlineData(ComplaintResolutionAction.AnMoiTin, ComplaintTargetType.Contract, true, true, true)]
+    [InlineData(ComplaintResolutionAction.AnMoiTin, ComplaintTargetType.Contract, true, false, false)]
+    [InlineData(ComplaintResolutionAction.AnMoiTin, ComplaintTargetType.Room, false, false, false)]
+    [InlineData(ComplaintResolutionAction.GoAnMoiTin, ComplaintTargetType.Room, false, false, true)]
+    [InlineData(ComplaintResolutionAction.GoAnMoiTin, ComplaintTargetType.Room, true, true, false)]
+    [InlineData(ComplaintResolutionAction.ThuHoiVaiTroChuTro, ComplaintTargetType.Invoice, true, true, true)]
+    [InlineData(ComplaintResolutionAction.ThuHoiVaiTroChuTro, ComplaintTargetType.Invoice, true, false, false)]
+    public void FirstInapplicableAction_TheoDoiTuongVaNguoiBiKhieuNai(
+        ComplaintResolutionAction action,
+        ComplaintTargetType targetType,
+        bool hasAccused,
+        bool accusedIsLandlord,
+        bool applicable)
+    {
+        var complaint = NewComplaint();
+        complaint.TargetType = targetType;
+        complaint.AccusedUserId = hasAccused ? LandlordId : null;
+
+        Assert.Equal(applicable ? null : action, complaint.FirstInapplicableAction([action], accusedIsLandlord));
+    }
+
+    [Fact]
+    public void FirstInapplicableAction_MotBienPhapSaiTrongNhieu_TraBienPhapSai()
+    {
+        // Khiếu nại hóa đơn: cảnh cáo được, ẩn tin thì không vì không phải phòng.
+        Assert.Equal(
+            ComplaintResolutionAction.AnTin,
+            NewComplaint().FirstInapplicableAction(
+                [ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.AnTin], accusedIsLandlord: true));
+    }
+
+    [Theory]
+    [InlineData(ComplaintResolutionAction.AnTin, ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.GoAnMoiTin, ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.GoAnTin, false)]
+    [InlineData(ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.KhoaTaiKhoan, false)]
+    public void HasConflictingActions_CapTraiNhau(
+        ComplaintResolutionAction first,
+        ComplaintResolutionAction second,
+        bool conflicting)
+    {
+        Assert.Equal(conflicting, Complaint.HasConflictingActions([first, second]));
+        Assert.Equal(conflicting, Complaint.HasConflictingActions([second, first]));
+    }
+
     public static TheoryData<ComplaintStatus> AllStatuses => new(Enum.GetValues<ComplaintStatus>());
 
     /// <summary>Mỗi thao tác chỉ chạy đúng trạng thái nguồn ở database-design mục 12.1; ngoài ra là 409.</summary>
