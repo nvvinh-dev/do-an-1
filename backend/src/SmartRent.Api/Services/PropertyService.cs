@@ -9,7 +9,8 @@ using SmartRent.Infrastructure.Storage;
 namespace SmartRent.Api.Services;
 
 /// <summary>
-/// Khu trọ và phòng — BP-02, BP-03. Chủ trọ chỉ thao tác được trên khu trọ và phòng của mình (BR-04, FR-13):
+/// Khu trọ và phòng — BP-02, BP-03; ẩn tin, gỡ ẩn tin khi Admin xử lý khiếu nại — BP-13 (FR-167).
+/// Chủ trọ chỉ thao tác được trên khu trọ và phòng của mình (BR-04, FR-13):
 /// quyền sở hữu phòng truy qua khu trọ tới Chủ trọ, tài nguyên không thuộc người gọi trả 404 như không tồn tại.
 /// Thao tác ghi mở transaction và khóa dòng phòng hoặc khu trọ (<see cref="PropertyRowLocks"/>) trước khi nạp và
 /// kiểm điều kiện: hai thao tác cùng lúc trên một phòng, một khu thì bên sau chờ bên trước xong rồi đọc trạng thái mới.
@@ -24,6 +25,9 @@ public class PropertyService
 
     /// <summary>Lý do do hệ thống sinh khi lưu trữ phòng hoặc khu trọ tự từ chối yêu cầu thuê đang chờ (FR-20).</summary>
     private const string RoomRetiredReason = "Phòng đã ngừng cho thuê.";
+
+    /// <summary>Lý do do hệ thống sinh khi Admin ẩn tin của phòng tự từ chối yêu cầu thuê đang chờ (FR-167).</summary>
+    private const string RoomHiddenByAdminReason = "Tin đăng của phòng đã ngừng hiển thị.";
 
     private static readonly RoomCountsResponse EmptyRoomCounts = new(0, 0, 0, 0, 0);
 
@@ -476,7 +480,10 @@ public class PropertyService
             return RoomNotFound<RoomResponse>();
         }
 
-        var landlordLocked = await IsLandlordLockedAsync(landlordUserId, cancellationToken);
+        var landlord = await _db.Users
+            .Where(u => u.Id == landlordUserId)
+            .Select(u => new { u.IsLocked, IsListingSuspended = u.ListingSuspendedAt != null })
+            .FirstAsync(cancellationToken);
 
         // Hợp đồng chưa kết thúc gần nhất, từ Nháp tới Đang thanh lý.
         var currentContractId = await _db.Contracts
@@ -501,7 +508,8 @@ public class PropertyService
             room.Description,
             room.OccupancyStatus,
             room.VisibilityStatus,
-            Room.IsListed(room.OccupancyStatus, room.VisibilityStatus, room.Property.Status, landlordLocked),
+            Room.IsListed(room.OccupancyStatus, room.VisibilityStatus, room.Property.Status, landlord.IsLocked),
+            landlord.IsListingSuspended,
             room.ServiceFees
                 .OrderBy(f => f.Id)
                 .Select(f => new RoomServiceFeeResponse(f.Name, f.Amount))
@@ -693,8 +701,9 @@ public class PropertyService
     // ------------------------------------------- Hiển thị, trạng thái khai thác, lưu trữ
 
     /// <summary>
-    /// FR-15: bật hoặc tắt hiển thị tin của phòng. Tin bị Admin ẩn và phòng đã lưu trữ trả 409;
-    /// bật hiển thị khi phòng chưa có ảnh nào trả 422.
+    /// FR-15: bật hoặc tắt hiển thị tin của phòng. Tin bị Admin ẩn và phòng đã lưu trữ trả 409; bật hiển thị khi Chủ trọ
+    /// đang bị cấm đăng tin trả 409 (FR-167), kể cả phòng tạo sau lúc bị cấm; bật hiển thị khi phòng chưa có ảnh nào
+    /// trả 422.
     /// </summary>
     public async Task<ServiceResult> ChangeVisibilityAsync(
         long landlordUserId,
@@ -721,6 +730,17 @@ public class PropertyService
                 room.IsArchived
                     ? "Phòng đã lưu trữ, chỉ còn xem được."
                     : "Tin đăng đang bị Quản trị viên ẩn, Chủ trọ không tự bật lại được.");
+        }
+
+        // Đọc sau khi khóa phòng: Ẩn mọi tin, Thu hồi vai trò khóa mọi phòng của Chủ trọ trước khi ghi lệnh cấm, nên lượt
+        // bật hiển thị chạy sau đọc được lệnh cấm mới.
+        if (target == RoomVisibilityStatus.DangHienThi
+            && await _db.Users.AnyAsync(u => u.Id == landlordUserId && u.ListingSuspendedAt != null, cancellationToken))
+        {
+            return ServiceResult.Fail(
+                StatusCodes.Status409Conflict,
+                "Tài khoản đang bị cấm đăng tin nên chưa bật hiển thị được phòng nào. " +
+                "Bạn có thể gửi khiếu nại liên kết tới phòng để xin xem xét lại.");
         }
 
         if (target == RoomVisibilityStatus.DangHienThi
@@ -811,7 +831,7 @@ public class PropertyService
         }
 
         room.OccupancyStatus = RoomOccupancyStatus.LuuTru;
-        await RejectPendingRentalRequestsAsync([room], room.Property.Name, cancellationToken);
+        await RejectPendingRentalRequestsAsync([room], RoomRetiredReason, cancellationToken);
 
         if (!await TrySaveArchiveAsync(cancellationToken))
         {
@@ -869,7 +889,7 @@ public class PropertyService
             room.OccupancyStatus = RoomOccupancyStatus.LuuTru;
         }
 
-        await RejectPendingRentalRequestsAsync(rooms, property.Name, cancellationToken);
+        await RejectPendingRentalRequestsAsync(rooms, RoomRetiredReason, cancellationToken);
 
         if (!await TrySaveArchiveAsync(cancellationToken))
         {
@@ -881,33 +901,200 @@ public class PropertyService
         return ServiceResult.Ok();
     }
 
+    // ------------------------------------------- Ẩn tin, gỡ ẩn tin khi Admin xử lý khiếu nại (BP-13)
+    //
+    // Dùng cho biện pháp của POST /admin/complaints/{id}/resolve (api-design mục 19). Các hàm chỉ sửa DbContext, không
+    // lưu và không mở transaction: bên gọi mở transaction trước, rồi lưu một lần cùng các biện pháp khác — một biện
+    // pháp bị từ chối thì không có gì thay đổi. Hàm tự khóa dòng nó đọc; lần xử lý có biện pháp khóa khu trọ (Ẩn mọi
+    // tin, Gỡ ẩn mọi tin, Thu hồi vai trò) thì bên gọi khóa khu trọ và phòng của Chủ trọ
+    // (LockPropertiesAndRoomsOfLandlordAsync) trước mọi biện pháp, để giữ thứ tự khu trọ rồi phòng của PropertyRowLocks.
+    // Không đổi yêu cầu thuê Đã duyệt và hợp đồng của phòng bị ẩn (FR-167).
+
     /// <summary>
-    /// FR-20: yêu cầu thuê đang chờ của các phòng vừa lưu trữ chuyển Từ chối với lý do do hệ thống sinh;
-    /// mỗi người thuê nhận YeuCauThueBiTuChoi. Chỉ thêm vào DbContext — bên gọi lưu trong transaction của mình.
+    /// FR-167, biện pháp Ẩn tin: phòng sang Đã ẩn bởi Admin, rời kết quả tìm kiếm ngay và Chủ trọ không tự bật lại được;
+    /// yêu cầu thuê Chờ duyệt của phòng chuyển Từ chối, người thuê nhận YeuCauThueBiTuChoi. Phòng đã bị Admin ẩn hoặc
+    /// đã lưu trữ trả 409. Ghi nhật ký AnTinDang kèm <paramref name="complaintId"/>.
+    /// </summary>
+    public async Task<ServiceResult> ApplyAdminHideRoomAsync(
+        long adminUserId,
+        long roomId,
+        long complaintId,
+        CancellationToken cancellationToken = default)
+    {
+        await _db.LockRoomAsync(roomId, cancellationToken);
+
+        var room = await _db.Rooms
+            .Include(r => r.Property)
+            .FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken);
+
+        if (room is null)
+        {
+            return RoomNotFound();
+        }
+
+        if (!room.CanBeHiddenByAdmin)
+        {
+            return ServiceResult.Fail(
+                StatusCodes.Status409Conflict,
+                room.IsArchived
+                    ? "Phòng đã lưu trữ, không ẩn tin được."
+                    : "Tin đăng của phòng đang bị Quản trị viên ẩn.");
+        }
+
+        HideByAdmin(adminUserId, room, complaintId);
+        await RejectPendingRentalRequestsAsync([room], RoomHiddenByAdminReason, cancellationToken);
+
+        return ServiceResult.Ok();
+    }
+
+    /// <summary>
+    /// FR-167, biện pháp Gỡ ẩn tin: phòng Đã ẩn bởi Admin về Đã ẩn bởi Chủ trọ để Chủ trọ tự bật lại; phòng ở trạng thái
+    /// khác hoặc đã lưu trữ trả 409. Ghi nhật ký GoAnTinDang kèm <paramref name="complaintId"/>.
+    /// </summary>
+    public async Task<ServiceResult> ApplyAdminUnhideRoomAsync(
+        long adminUserId,
+        long roomId,
+        long complaintId,
+        CancellationToken cancellationToken = default)
+    {
+        await _db.LockRoomAsync(roomId, cancellationToken);
+
+        var room = await _db.Rooms.FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken);
+
+        if (room is null)
+        {
+            return RoomNotFound();
+        }
+
+        if (!room.CanBeUnhiddenByAdmin)
+        {
+            return ServiceResult.Fail(
+                StatusCodes.Status409Conflict,
+                room.IsArchived
+                    ? "Phòng đã lưu trữ, không gỡ ẩn tin được."
+                    : "Tin đăng của phòng không bị Quản trị viên ẩn.");
+        }
+
+        var previous = room.VisibilityStatus;
+        room.UnhideByAdmin();
+        WriteAdminVisibilityLog(adminUserId, "GoAnTinDang", room, previous, complaintId);
+
+        return ServiceResult.Ok();
+    }
+
+    /// <summary>
+    /// FR-167, phần phòng của biện pháp Ẩn mọi tin: mọi phòng chưa lưu trữ, chưa bị Admin ẩn của Chủ trọ làm như Ẩn tin,
+    /// mỗi phòng một dòng AnTinDang. Không có phòng nào để ẩn cũng không lỗi. Lệnh cấm đăng tin
+    /// (<c>users.listing_suspended_at</c>, nhật ký CamDangTin) do bên gọi ghi.
+    /// </summary>
+    public async Task ApplyAdminHideAllRoomsAsync(
+        long adminUserId,
+        long landlordUserId,
+        long complaintId,
+        CancellationToken cancellationToken = default)
+    {
+        await _db.LockPropertiesAndRoomsOfLandlordAsync(landlordUserId, cancellationToken);
+
+        var rooms = await _db.Rooms
+            .Include(r => r.Property)
+            .Where(r => r.Property.LandlordUserId == landlordUserId
+                        && r.OccupancyStatus != RoomOccupancyStatus.LuuTru)
+            .OrderBy(r => r.Id)
+            .ToListAsync(cancellationToken);
+
+        // Lọc trên entity, không lọc trong truy vấn: Ẩn tin của cùng lần xử lý có thể đã ẩn phòng liên kết mà chưa lưu,
+        // phòng đó không ghi thêm dòng AnTinDang.
+        var hidden = rooms.Where(r => r.CanBeHiddenByAdmin).ToList();
+
+        foreach (var room in hidden)
+        {
+            HideByAdmin(adminUserId, room, complaintId);
+        }
+
+        await RejectPendingRentalRequestsAsync(hidden, RoomHiddenByAdminReason, cancellationToken);
+    }
+
+    /// <summary>
+    /// FR-167, phần phòng của biện pháp Gỡ ẩn mọi tin: mọi phòng chưa lưu trữ đang Đã ẩn bởi Admin của Chủ trọ làm như
+    /// Gỡ ẩn tin, mỗi phòng một dòng GoAnTinDang; phòng đã lưu trữ giữ nguyên. Không có phòng nào để gỡ ẩn cũng không
+    /// lỗi. Bỏ lệnh cấm đăng tin (<c>users.listing_suspended_at</c>, nhật ký GoCamDangTin) do bên gọi ghi.
+    /// </summary>
+    public async Task ApplyAdminUnhideAllRoomsAsync(
+        long adminUserId,
+        long landlordUserId,
+        long complaintId,
+        CancellationToken cancellationToken = default)
+    {
+        await _db.LockPropertiesAndRoomsOfLandlordAsync(landlordUserId, cancellationToken);
+
+        var rooms = await _db.Rooms
+            .Where(r => r.Property.LandlordUserId == landlordUserId
+                        && r.OccupancyStatus != RoomOccupancyStatus.LuuTru)
+            .OrderBy(r => r.Id)
+            .ToListAsync(cancellationToken);
+
+        // Lọc trên entity như Ẩn mọi tin, để thấy cả thay đổi chưa lưu của biện pháp chạy trước trong cùng lần xử lý.
+        foreach (var room in rooms.Where(r => r.CanBeUnhiddenByAdmin))
+        {
+            var previous = room.VisibilityStatus;
+            room.UnhideByAdmin();
+            WriteAdminVisibilityLog(adminUserId, "GoAnTinDang", room, previous, complaintId);
+        }
+    }
+
+    private void HideByAdmin(long adminUserId, Room room, long complaintId)
+    {
+        var previous = room.VisibilityStatus;
+        room.HideByAdmin();
+        WriteAdminVisibilityLog(adminUserId, "AnTinDang", room, previous, complaintId);
+    }
+
+    /// <summary>Nhật ký AnTinDang, GoAnTinDang: giá trị cũ, mới là visibilityStatus, giá trị mới có complaintId.</summary>
+    private void WriteAdminVisibilityLog(
+        long adminUserId,
+        string action,
+        Room room,
+        RoomVisibilityStatus previous,
+        long complaintId)
+        => _auditLogger.Write(
+            adminUserId,
+            action,
+            nameof(Room),
+            room.Id,
+            new { VisibilityStatus = previous.ToString() },
+            new { VisibilityStatus = room.VisibilityStatus.ToString(), ComplaintId = complaintId });
+
+    /// <summary>
+    /// FR-20, FR-167: yêu cầu thuê Chờ duyệt của các phòng vừa lưu trữ hoặc vừa bị Admin ẩn chuyển Từ chối với lý do do
+    /// hệ thống sinh; mỗi người thuê nhận YeuCauThueBiTuChoi. Phòng phải nạp kèm khu trọ. Chỉ thêm vào DbContext — bên
+    /// gọi lưu trong transaction của mình.
     /// </summary>
     private async Task RejectPendingRentalRequestsAsync(
         IReadOnlyCollection<Room> rooms,
-        string propertyName,
+        string reason,
         CancellationToken cancellationToken)
     {
-        var roomCodes = rooms.ToDictionary(r => r.Id, r => r.Code);
-        var roomIds = roomCodes.Keys.ToList();
+        var roomsById = rooms.ToDictionary(r => r.Id);
+        var roomIds = roomsById.Keys.ToList();
 
         var pending = await _db.RentalRequests
             .Where(r => roomIds.Contains(r.RoomId) && r.Status == RentalRequestStatus.ChoDuyet)
+            .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
 
-        foreach (var request in pending)
+        // Lọc lại trên entity: biện pháp khác của cùng lần xử lý khiếu nại có thể đã từ chối yêu cầu mà chưa lưu.
+        foreach (var request in pending.Where(r => r.Status == RentalRequestStatus.ChoDuyet))
         {
-            request.RejectBySystem(RoomRetiredReason, now);
+            var room = roomsById[request.RoomId];
+            request.RejectBySystem(reason, now);
 
             _notifier.Notify(
                 request.TenantUserId,
                 "YeuCauThueBiTuChoi",
                 "Yêu cầu thuê bị từ chối",
-                $"Yêu cầu thuê phòng {roomCodes[request.RoomId]} ({propertyName}) bị từ chối. Lý do: {RoomRetiredReason}",
+                $"Yêu cầu thuê phòng {room.Code} ({room.Property.Name}) bị từ chối. Lý do: {reason}",
                 nameof(RentalRequest),
                 request.Id);
         }
