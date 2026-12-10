@@ -19,16 +19,17 @@ import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import ContractChangeRequestAlert from '@/components/ContractChangeRequestAlert'
+import ContractTerms from '@/components/ContractTerms'
 import CountdownText from '@/components/CountdownText'
 import FormDialog, { FormDialogBody } from '@/components/FormDialog'
 import MoneyText from '@/components/MoneyText'
 import MoreActionsMenu, { type MoreAction } from '@/components/MoreActionsMenu'
-import DetailCard, { DetailRow } from '@/components/DetailCard'
+import DetailCard from '@/components/DetailCard'
 import DetailHeader from '@/components/DetailHeader'
 import DetailLayout from '@/components/DetailLayout'
 import { Fact } from '@/components/FactList'
 import MoveOutNoticeCard from '@/components/MoveOutNoticeCard'
-import PartyText, { PhoneLink } from '@/components/PartyText'
+import PartyText from '@/components/PartyText'
 import SendMoveOutNoticeDialog from '@/components/SendMoveOutNoticeDialog'
 import StatusBadge from '@/components/StatusBadge'
 import WithdrawMoveOutNoticeDialog from '@/components/WithdrawMoveOutNoticeDialog'
@@ -64,7 +65,6 @@ import type { PaymentMethod } from '@/types/paymentTypes'
 import { normalizeMeterIndex, validateMeterIndex } from '@/utils/contractForm'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
-import { formatMeterIndex } from '@/utils/formatMeterIndex'
 import { getInvoiceDisplayStatus, isRefundInvoice } from '@/utils/getInvoiceDisplayStatus'
 import { canShowContractInvoices, getLandlordContractActions } from '@/utils/getLandlordContractActions'
 import { getMoveOutNoticeActions } from '@/utils/getMoveOutNoticeActions'
@@ -347,62 +347,7 @@ function ContractDetailContent({ contract }: { contract: ContractDetail }) {
 
         {!contract.moveOutNotice && moveOutCard}
 
-        <DetailCard title="Điều khoản">
-          <Fact label="Phòng">
-            Phòng {contract.room.code} · {contract.room.propertyName}
-          </Fact>
-          <Fact label="Giá điện">
-            <MoneyText amount={contract.electricityUnitPrice} /> / kWh
-          </Fact>
-          <Fact label="Giá nước">
-            <MoneyText amount={contract.waterUnitPrice} /> / m³
-          </Fact>
-          <Fact label="Hạn thanh toán">{contract.paymentDueDays} ngày kể từ ngày phát hành hóa đơn</Fact>
-          <Fact label="Chỉ số đầu">
-            <span className="tabular-nums">
-              Điện {formatMeterIndex(contract.initialElectricityIndex)} kWh · Nước{' '}
-              {formatMeterIndex(contract.initialWaterIndex)} m³
-            </span>
-          </Fact>
-          {contract.tenantConfirmedAt && (
-            <Fact label="Người thuê đồng ý ngày">{formatDate(contract.tenantConfirmedAt)}</Fact>
-          )}
-          {contract.depositReceivedAt && (
-            <Fact label="Nhận cọc">
-              Ngày {formatDate(contract.depositReceivedAt)}
-              {contract.depositReceivedMethod && ` · ${getPaymentMethodLabel(contract.depositReceivedMethod)}`}
-            </Fact>
-          )}
-          {contract.activatedAt && <Fact label="Có hiệu lực ngày">{formatDate(contract.activatedAt)}</Fact>}
-        </DetailCard>
-
-        {contract.serviceFees.length === 0 ? (
-          <DetailCard title="Phí dịch vụ" note="Không có phí dịch vụ." />
-        ) : (
-          <DetailCard title="Phí dịch vụ">
-            {contract.serviceFees.map((fee, index) => (
-              <DetailRow key={index} term={fee.name}>
-                <MoneyText amount={fee.amount} /> / tháng
-              </DetailRow>
-            ))}
-          </DetailCard>
-        )}
-
-        {contract.occupants.length === 0 ? (
-          <DetailCard title="Người ở cùng" note="Không có người ở cùng." />
-        ) : (
-          <DetailCard title="Người ở cùng">
-            {contract.occupants.map((occupant, index) => (
-              <DetailRow key={index} term={occupant.fullName}>
-                {occupant.phoneNumber ? (
-                  <PhoneLink phoneNumber={occupant.phoneNumber} />
-                ) : (
-                  <span className="font-normal text-muted-foreground">Không có số điện thoại</span>
-                )}
-              </DetailRow>
-            ))}
-          </DetailCard>
-        )}
+        <ContractTerms contract={contract} />
       </DetailLayout>
     </>
   )

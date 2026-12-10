@@ -11,8 +11,8 @@ import { getInvoiceLineCategoryLabel } from '@/utils/invoiceLineCategoryLabels'
 
 interface SettlementInvoiceSummaryProps {
   invoice: InvoiceDetail
-  /** Đường dẫn chi tiết hóa đơn gốc của dòng công nợ, điều chỉnh, theo vai trò đang xem (L8 hoặc T5). */
-  invoicePath: (invoiceId: number) => string
+  /** Đường dẫn chi tiết hóa đơn gốc của dòng công nợ, điều chỉnh, theo vai trò đang xem (L8 hoặc T5); không truyền thì chỉ ghi mã. */
+  invoicePath?: (invoiceId: number) => string
 }
 
 /**
@@ -104,11 +104,14 @@ export default function SettlementInvoiceSummary({ invoice, invoicePath }: Settl
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="font-medium">{getInvoiceLineCategoryLabel(line.category)}</span>
                   <span className="whitespace-pre-line text-muted-foreground wrap-anywhere">{line.description}</span>
-                  {line.relatedInvoiceId !== null && (
-                    <Link to={invoicePath(line.relatedInvoiceId)} className="self-start underline underline-offset-4">
-                      Hóa đơn gốc #{line.relatedInvoiceId}
-                    </Link>
-                  )}
+                  {line.relatedInvoiceId !== null &&
+                    (invoicePath ? (
+                      <Link to={invoicePath(line.relatedInvoiceId)} className="self-start underline underline-offset-4">
+                        Hóa đơn gốc #{line.relatedInvoiceId}
+                      </Link>
+                    ) : (
+                      <span>Hóa đơn gốc #{line.relatedInvoiceId}</span>
+                    ))}
                   <PrivatePhotoLink url={line.evidenceUrl} label="Xem ảnh hư hỏng" />
                 </span>
                 <MoneyText amount={line.amount} className="font-medium md:shrink-0" />

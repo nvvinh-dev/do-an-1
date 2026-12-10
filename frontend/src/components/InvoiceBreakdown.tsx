@@ -9,8 +9,8 @@ import { formatMeterIndex } from '@/utils/formatMeterIndex'
 interface InvoiceBreakdownProps {
   /** Hóa đơn định kỳ lấy từ `GET /invoices/{id}`. Hóa đơn thanh lý dùng `SettlementInvoiceSummary`. */
   invoice: InvoiceDetail
-  /** Đường dẫn chi tiết hóa đơn gốc của dòng điều chỉnh, theo vai trò đang xem (L8 hoặc T5). */
-  invoicePath: (invoiceId: number) => string
+  /** Đường dẫn chi tiết hóa đơn gốc của dòng điều chỉnh, theo vai trò đang xem (L8 hoặc T5); không truyền thì chỉ ghi mã. */
+  invoicePath?: (invoiceId: number) => string
 }
 
 /**
@@ -91,11 +91,14 @@ export default function InvoiceBreakdown({ invoice, invoicePath }: InvoiceBreakd
                 >
                   <span className="flex min-w-0 flex-col gap-1">
                     <span className="whitespace-pre-line wrap-anywhere">{line.description}</span>
-                    {line.relatedInvoiceId !== null && (
-                      <Link to={invoicePath(line.relatedInvoiceId)} className="self-start underline underline-offset-4">
-                        Hóa đơn gốc #{line.relatedInvoiceId}
-                      </Link>
-                    )}
+                    {line.relatedInvoiceId !== null &&
+                      (invoicePath ? (
+                        <Link to={invoicePath(line.relatedInvoiceId)} className="self-start underline underline-offset-4">
+                          Hóa đơn gốc #{line.relatedInvoiceId}
+                        </Link>
+                      ) : (
+                        <span>Hóa đơn gốc #{line.relatedInvoiceId}</span>
+                      ))}
                   </span>
                   <MoneyText amount={line.amount} className="font-medium md:shrink-0" />
                 </li>
