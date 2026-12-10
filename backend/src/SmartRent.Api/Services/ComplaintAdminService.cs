@@ -11,8 +11,9 @@ using SmartRent.Infrastructure.Storage;
 namespace SmartRent.Api.Services;
 
 /// <summary>
-/// Khiếu nại phía Admin — BP-13, FR-161, FR-162, FR-165, FR-169, FR-170, api-design mục 19: danh sách, chi tiết, tiếp
-/// nhận, yêu cầu bổ sung và bác bỏ. Ba thao tác này không ghi audit_logs (FR-170).
+/// Khiếu nại phía Admin — BP-13, FR-161, FR-162, FR-165, FR-169, FR-170, api-design mục 19: danh sách, chi tiết, đọc bản
+/// ghi liên kết (FR-164), tiếp nhận, yêu cầu bổ sung, bác bỏ và xử lý (FR-166). Tiếp nhận, yêu cầu bổ sung và bác bỏ
+/// không ghi audit_logs (FR-170).
 /// </summary>
 public class ComplaintAdminService
 {
@@ -27,6 +28,8 @@ public class ComplaintAdminService
     private readonly Notifier _notifier;
     private readonly IFileStorage _fileStorage;
     private readonly ComplaintTargetLabelBuilder _labels;
+    private readonly ComplaintTargetBuilder _targets;
+    private readonly AuditLogger _auditLogger;
     private readonly UserAdminService _userAdmin;
 
     public ComplaintAdminService(
@@ -34,12 +37,16 @@ public class ComplaintAdminService
         Notifier notifier,
         IFileStorage fileStorage,
         ComplaintTargetLabelBuilder labels,
+        ComplaintTargetBuilder targets,
+        AuditLogger auditLogger,
         UserAdminService userAdmin)
     {
         _db = db;
         _notifier = notifier;
         _fileStorage = fileStorage;
         _labels = labels;
+        _targets = targets;
+        _auditLogger = auditLogger;
         _userAdmin = userAdmin;
     }
 
@@ -221,6 +228,43 @@ public class ComplaintAdminService
             complaint.ClosedAt));
     }
 
+    /// <summary>
+    /// FR-164, BR-24: nội dung bản ghi liên kết, chỉ khi khiếu nại đang xem xét hoặc chờ bổ sung. Nhật ký lưu trước khi
+    /// trả dữ liệu: không ghi được nhật ký thì không đọc được.
+    /// </summary>
+    public async Task<ServiceResult<ComplaintTargetResponse>> GetTargetAsync(
+        long adminUserId,
+        long id,
+        CancellationToken cancellationToken = default)
+    {
+        var complaint = await _db.Complaints.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+        if (complaint is null)
+        {
+            return ServiceResult<ComplaintTargetResponse>.Fail(StatusCodes.Status404NotFound, NotFoundMessage);
+        }
+
+        if (!complaint.CanViewTarget)
+        {
+            return ServiceResult<ComplaintTargetResponse>.Fail(
+                StatusCodes.Status409Conflict,
+                "Chỉ đọc được dữ liệu liên kết khi khiếu nại đang xem xét hoặc chờ bổ sung.");
+        }
+
+        var target = await _targets.BuildAsync(complaint, cancellationToken);
+
+        _auditLogger.Write(
+            adminUserId,
+            "XemDuLieuKhieuNai",
+            nameof(Complaint),
+            complaint.Id,
+            newValue: new { TargetType = complaint.TargetType.ToString(), complaint.TargetId });
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult<ComplaintTargetResponse>.Ok(target);
+    }
+
     /// <summary>FR-161: ChoXuLy → DangXemXet. Người gửi và người bị khiếu nại (nếu có) nhận thông báo.</summary>
     public async Task<ServiceResult> AcceptAsync(
         long adminUserId,
@@ -331,6 +375,124 @@ public class ComplaintAdminService
 
         return await SaveAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// FR-166: DangXemXet → DaXuLy kèm kết luận và biện pháp. Mọi biện pháp chỉ sửa DbContext, lưu bằng đúng một
+    /// SaveChanges ở cuối (một transaction): một biện pháp bị từ chối thì không có gì thay đổi.
+    /// </summary>
+    public async Task<ServiceResult> ResolveAsync(
+        long adminUserId,
+        long id,
+        string note,
+        IReadOnlyList<ComplaintResolutionAction> actions,
+        CancellationToken cancellationToken = default)
+    {
+        var complaint = await _db.Complaints.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+        if (complaint is null)
+        {
+            return ServiceResult.Fail(StatusCodes.Status404NotFound, NotFoundMessage);
+        }
+
+        if (!complaint.CanResolve)
+        {
+            return ServiceResult.Fail(StatusCodes.Status409Conflict, "Chỉ xử lý được khiếu nại đang xem xét.");
+        }
+
+        var users = await LoadUsersAsync([complaint.AccusedUserId], cancellationToken);
+        var accusedIsLandlord = complaint.AccusedUserId is { } accusedId && users[accusedId].IsLandlord;
+
+        if (complaint.FirstInapplicableAction(actions, accusedIsLandlord) is { } inapplicable)
+        {
+            return ServiceResult.Fail(
+                StatusCodes.Status422UnprocessableEntity,
+                $"Biện pháp “{ActionLabel(inapplicable)}” không áp dụng được cho khiếu nại này.");
+        }
+
+        if (Complaint.HasConflictingActions(actions))
+        {
+            return ServiceResult.Fail(
+                StatusCodes.Status422UnprocessableEntity,
+                "Không chọn Gỡ ẩn tin cùng lúc với Ẩn tin hoặc Gỡ ẩn mọi tin.");
+        }
+
+        var trimmedNote = note.Trim();
+
+        foreach (var action in actions)
+        {
+            var result = await ApplyActionAsync(complaint, action, trimmedNote, adminUserId, cancellationToken);
+
+            if (!result.Succeeded)
+            {
+                return result;
+            }
+        }
+
+        complaint.Resolve(trimmedNote, actions, adminUserId, DateTimeOffset.UtcNow);
+
+        var measures = string.Join(", ", actions.Select(ActionLabel));
+
+        NotifyComplainant(
+            complaint,
+            "KhieuNaiCoKetQua",
+            "Khiếu nại đã được xử lý",
+            $"Khiếu nại #{complaint.Id} ({await LabelOfAsync(complaint, cancellationToken)}) đã được xử lý. " +
+            $"Biện pháp: {measures}. Kết luận: {complaint.ResolutionNote}");
+
+        NotifyAccused(
+            complaint,
+            "KhieuNaiLienQuanCoKetQua",
+            "Khiếu nại liên quan tới bạn đã có kết quả",
+            "Admin đã xử lý khiếu nại liên quan tới bạn. " +
+            $"Biện pháp áp dụng: {measures}. Kết luận: {complaint.ResolutionNote}");
+
+        return await SaveAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Một biện pháp của <see cref="ResolveAsync"/>: chỉ sửa DbContext, không lưu. Đã qua
+    /// <see cref="Complaint.FirstInapplicableAction"/> nên biện pháp nhắm vào người bị khiếu nại luôn có người đó.
+    /// </summary>
+    private async Task<ServiceResult> ApplyActionAsync(
+        Complaint complaint,
+        ComplaintResolutionAction action,
+        string note,
+        long adminUserId,
+        CancellationToken cancellationToken)
+    {
+        switch (action)
+        {
+            case ComplaintResolutionAction.CanhCao:
+                _auditLogger.Write(
+                    adminUserId,
+                    "CanhCaoTaiKhoan",
+                    nameof(AppUser),
+                    complaint.AccusedUserId!.Value,
+                    newValue: new { ComplaintId = complaint.Id, Note = note });
+                return ServiceResult.Ok();
+
+            case ComplaintResolutionAction.KhoaTaiKhoan:
+                return await _userAdmin.ApplyLockAsync(
+                    adminUserId, complaint.AccusedUserId!.Value, note, complaint.Id, cancellationToken);
+
+            default:
+                // Các biện pháp về tin đăng và thu hồi vai trò Chủ trọ chưa nối vào đây.
+                return ServiceResult.Fail(
+                    StatusCodes.Status501NotImplemented, $"Biện pháp “{ActionLabel(action)}” chưa được hỗ trợ.");
+        }
+    }
+
+    private static string ActionLabel(ComplaintResolutionAction action) => action switch
+    {
+        ComplaintResolutionAction.CanhCao => "Cảnh cáo",
+        ComplaintResolutionAction.AnTin => "Ẩn tin",
+        ComplaintResolutionAction.GoAnTin => "Gỡ ẩn tin",
+        ComplaintResolutionAction.AnMoiTin => "Ẩn mọi tin",
+        ComplaintResolutionAction.GoAnMoiTin => "Gỡ ẩn mọi tin",
+        ComplaintResolutionAction.KhoaTaiKhoan => "Khóa tài khoản",
+        ComplaintResolutionAction.ThuHoiVaiTroChuTro => "Thu hồi vai trò Chủ trọ",
+        _ => action.ToString()
+    };
 
     private void NotifyComplainant(Complaint complaint, string eventType, string title, string content)
         => _notifier.Notify(

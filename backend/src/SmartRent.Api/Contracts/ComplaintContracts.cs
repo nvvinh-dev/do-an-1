@@ -142,3 +142,23 @@ public record RequestComplaintInfoRequest(string Note);
 
 /// <summary>Admin bác bỏ khiếu nại.</summary>
 public record RejectComplaintRequest(string Reason);
+
+/// <summary>
+/// Admin xử lý khiếu nại: kết luận và ít nhất một biện pháp. <see cref="Actions"/> khai báo nullable để thiếu trường
+/// thì validator trả 400.
+/// </summary>
+public record ResolveComplaintRequest(string Note, IReadOnlyList<ComplaintResolutionAction>? Actions);
+
+/// <summary>
+/// Bản ghi liên kết của khiếu nại đang mở, Admin đọc theo BR-24 — chỉ các trường đúng với đối tượng có giá trị. Không
+/// có <c>paymentQr</c>, tài khoản ngân hàng của Chủ trọ (BR-26), và <c>path</c> của ảnh là null.
+/// <see cref="RoommateProfile"/> null khi chủ hồ sơ đã xóa hồ sơ.
+/// </summary>
+public record ComplaintTargetResponse(
+    ComplaintTargetType TargetType,
+    long TargetId,
+    RoomResponse? Room,
+    ContractDetailResponse? Contract,
+    InvoiceDetailResponse? Invoice,
+    MaintenanceRequestDetailResponse? MaintenanceRequest,
+    RoommateProfilePublicResponse? RoommateProfile);

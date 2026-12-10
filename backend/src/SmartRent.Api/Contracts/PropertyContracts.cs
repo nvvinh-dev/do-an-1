@@ -19,8 +19,11 @@ public record PropertyRequest(
 /// <summary>Tiện ích gắn với khu trọ hoặc phòng.</summary>
 public record AmenityReferenceResponse(long Id, string Name);
 
-/// <summary>Ảnh công khai. <see cref="Path"/> là giá trị client gửi lại khi sửa danh sách ảnh.</summary>
-public record ImageResponse(string Path, string Url);
+/// <summary>
+/// Ảnh công khai. <see cref="Path"/> là giá trị client gửi lại khi sửa danh sách ảnh; null khi Admin đọc phòng qua
+/// khiếu nại (api-design mục 19).
+/// </summary>
+public record ImageResponse(string? Path, string Url);
 
 /// <summary>Số phòng theo trạng thái khai thác, không tính phòng đã lưu trữ.</summary>
 public record RoomCountsResponse(int Total, int Trong, int DangGiuCho, int DangThue, int BaoTri);
