@@ -64,6 +64,9 @@ public class ScheduledTaskRunner : BackgroundService
 
         await RunAsync("Nhac su co moi qua 72 gio chua tiep nhan", cancellationToken,
             sp => sp.GetRequiredService<MaintenanceRequestService>().RemindUnacceptedAsync(now, cancellationToken));
+
+        await RunAsync("Dong khieu nai cho bo sung qua 168 gio", cancellationToken,
+            sp => sp.GetRequiredService<ComplaintService>().AutoCloseAsync(now, cancellationToken));
     }
 
     /// <summary>Mỗi tác vụ một scope và một DbContext riêng; tác vụ lỗi chỉ ghi log, không chặn các tác vụ sau.</summary>

@@ -208,6 +208,8 @@ builder.Services.AddScoped<RoommateProfileService>();
 builder.Services.AddScoped<RoommateConnectionService>();
 builder.Services.AddScoped<AssistantService>();
 builder.Services.AddScoped<RoommateMatchExplanationService>();
+builder.Services.AddScoped<ComplaintTargetLabelBuilder>();
+builder.Services.AddScoped<ComplaintService>();
 builder.Services.AddSingleton<LocationCatalog>();
 builder.Services.AddSingleton<SchoolCatalog>();
 builder.Services.AddSingleton<AssistantGuide>();
