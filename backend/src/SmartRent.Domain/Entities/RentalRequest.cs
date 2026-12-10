@@ -115,8 +115,8 @@ public class RentalRequest
 
     /// <summary>
     /// Hệ thống từ chối một yêu cầu còn Chờ duyệt vì phòng không còn cho thuê được, với lý do do hệ thống sinh:
-    /// BR-06 (phòng vừa được duyệt cho yêu cầu khác) và FR-20 (phòng hoặc khu trọ bị lưu trữ). Từ chối cả yêu cầu
-    /// đã quá 168 giờ mà tác vụ định kỳ chưa chuyển Hết hạn.
+    /// BR-06 (phòng vừa được duyệt cho yêu cầu khác), FR-20 (phòng hoặc khu trọ bị lưu trữ) và FR-167 (tin của phòng
+    /// bị Admin ẩn). Từ chối cả yêu cầu đã quá 168 giờ mà tác vụ định kỳ chưa chuyển Hết hạn.
     /// </summary>
     /// <exception cref="InvalidOperationException">Gọi khi yêu cầu không ở Chờ duyệt — lỗi lập trình.</exception>
     public void RejectBySystem(string reason, DateTimeOffset now)
