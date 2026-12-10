@@ -8,6 +8,7 @@ import BackLink from '@/components/BackLink'
 import DetailHeader from '@/components/DetailHeader'
 import DetailLayout from '@/components/DetailLayout'
 import FormDialog, { FormDialogBody } from '@/components/FormDialog'
+import GatewayPayButton from '@/components/GatewayPayButton'
 import ImageUploader from '@/components/ImageUploader'
 import InvoiceBreakdown from '@/components/InvoiceBreakdown'
 import InvoicePaymentSummary from '@/components/InvoicePaymentSummary'
@@ -74,7 +75,9 @@ export default function TenantInvoiceDetailPage() {
           {invoiceQuery.isRefetchError && (
             <ApiErrorAlert error={invoiceQuery.error} onRetry={() => void invoiceQuery.refetch()} />
           )}
-          <InvoiceDetailContent invoice={invoiceQuery.data} />
+          {/* `key` theo hóa đơn: sang hóa đơn khác đã có trong cache (liên kết "Hóa đơn gốc") thì dựng lại, không mang
+              lỗi `409` của nút thanh toán qua cổng hay hộp thoại đang mở từ hóa đơn trước sang. */}
+          <InvoiceDetailContent key={invoiceQuery.data.id} invoice={invoiceQuery.data} />
         </>
       )}
     </section>
@@ -121,13 +124,23 @@ function InvoiceDetailContent({ invoice }: { invoice: InvoiceDetail }) {
             }
           >
             <p>
-              {invoice.dueDate ? `Hạn thanh toán là ${formatDate(invoice.dueDate)}. ` : ''}Chuyển khoản phần còn phải trả
-              rồi bấm Báo đã thanh toán kèm ảnh minh chứng.
+              {invoice.dueDate ? `Hạn thanh toán là ${formatDate(invoice.dueDate)}. ` : ''}
+              {invoice.gatewayPaymentAvailable
+                ? 'Thanh toán qua cổng để hệ thống tự ghi nhận, hoặc chuyển khoản phần còn phải trả rồi bấm Báo đã thanh toán kèm ảnh minh chứng.'
+                : 'Chuyển khoản phần còn phải trả rồi bấm Báo đã thanh toán kèm ảnh minh chứng.'}
             </p>
           </ActionPanel>
         ) : (
           <InvoiceStatusNotice invoice={invoice} pendingReport={actions.pendingReport} />
         )}
+
+        {/* Luôn gắn khối: `409` (hóa đơn vừa đổi trạng thái) thì trang tải lại, nút ẩn nhưng khối vẫn giữ `detail`.
+            Số tiền là phần còn phải trả từ hai số server trả, chỉ để hiển thị; `POST /payments` tự tính lại. */}
+        <GatewayPayButton
+          request={{ invoiceId: invoice.id }}
+          amount={invoice.totalAmount - invoice.paidAmount}
+          available={invoice.gatewayPaymentAvailable}
+        />
 
         {actions.canReportPayment && <PaymentSection invoice={invoice} />}
 

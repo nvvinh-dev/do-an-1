@@ -73,16 +73,26 @@ export interface InvoiceLine {
 
 export type PaymentReportStatus = 'ChoXacNhan' | 'DaXacNhan' | 'TuChoiXacNhan'
 
-/** Một lượt người thuê báo đã thanh toán. */
+/**
+ * Nguồn của lượt thanh toán: `BaoTay` là người thuê tự báo kèm ảnh minh chứng; `CongThanhToan` do hệ thống ghi khi
+ * người thuê trả qua cổng thanh toán giả lập, đã ở `DaXacNhan` từ đầu (BR-29, docs/api-design.md mục 9.2).
+ */
+export type PaymentReportSource = 'BaoTay' | 'CongThanhToan'
+
+/** Một lượt thanh toán của hóa đơn: người thuê tự báo, hoặc trả qua cổng. */
 export interface PaymentReport {
   id: number
+  source: PaymentReportSource
   reportedAmount: number
-  proofImageUrl: string
+  /** `null` với lượt `CongThanhToan`. */
+  proofImageUrl: string | null
   reportedAt: string
   status: PaymentReportStatus
   confirmedAmount: number | null
   confirmedAt: string | null
   rejectReason: string | null
+  /** Mã giao dịch của lượt `CongThanhToan`; `null` với lượt `BaoTay`. */
+  paymentCode: string | null
 }
 
 /**
@@ -123,6 +133,11 @@ export interface InvoiceDetail {
   lines: InvoiceLine[]
   paymentReports: PaymentReport[]
   paymentQr: PaymentQr | null
+  /**
+   * `true` khi Người thuê đứng tên trả được phần còn phải trả qua cổng — đúng điều kiện `POST /payments` nhận với
+   * `invoiceId`; không phụ thuộc việc Chủ trọ đã khai báo tài khoản nhận tiền (docs/api-design.md mục 9.2).
+   */
+  gatewayPaymentAvailable: boolean
   /** Bốn trường sau chỉ có với hóa đơn thanh lý. `sentAt` là lần gửi gần nhất — mốc 7 ngày tự chốt. */
   sentAt: string | null
   tenantConfirmedAt: string | null
