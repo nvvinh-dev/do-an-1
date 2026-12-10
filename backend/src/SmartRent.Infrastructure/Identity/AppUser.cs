@@ -18,7 +18,8 @@ public class AppUser : IdentityUser<long>
     public DateTimeOffset RegisteredAt { get; set; }
 
     /// <summary>
-    /// Lúc Admin cấm Chủ trọ đăng tin bằng biện pháp Ẩn mọi tin khi xử lý khiếu nại (FR-167); null khi không bị cấm.
+    /// Lúc Admin cấm Chủ trọ đăng tin khi xử lý khiếu nại: biện pháp Ẩn mọi tin (FR-167) hoặc thu hồi vai trò Chủ trọ
+    /// (FR-168); null khi không bị cấm. Duyệt hồ sơ Chủ trọ mới sau khi bị thu hồi thì về null.
     /// Khác null thì Chủ trọ không bật hiển thị được phòng nào.
     /// </summary>
     public DateTimeOffset? ListingSuspendedAt { get; set; }
