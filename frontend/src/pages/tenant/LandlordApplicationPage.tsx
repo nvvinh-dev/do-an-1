@@ -32,12 +32,13 @@ import { ID_CARD_PATTERN } from '@/utils/idCardPattern'
 /**
  * T2 — Đăng ký làm Chủ trọ (docs/frontend-screens.md mục 5). Hiện theo hồ sơ mới nhất của tài
  * khoản: chưa nộp (`GET /landlord-applications/me` trả `404`) → form; chờ duyệt → trạng thái; bị
- * từ chối → lý do và nút nộp lại. Hồ sơ đã duyệt chỉ còn thấy ở đây khi người dùng chưa đăng nhập
- * lại, vì token cũ vẫn mang vai trò Tenant (api-design mục 3).
+ * từ chối → lý do và nút nộp lại; bị thu hồi vai trò → nút nộp hồ sơ mới (FR-168). Hồ sơ đã duyệt
+ * chỉ còn thấy ở đây khi người dùng chưa đăng nhập lại, vì token cũ vẫn mang vai trò Tenant
+ * (api-design mục 3).
  */
 export default function LandlordApplicationPage() {
   const { data: application, isPending, isRefetchError, error, refetch } = useMyLandlordApplication()
-  // Id của hồ sơ bị từ chối đang được nộp lại. Gắn với id chứ không dùng cờ đúng/sai: hồ sơ đổi
+  // Id của hồ sơ bị từ chối hoặc bị thu hồi đang được nộp lại. Gắn với id chứ không dùng cờ đúng/sai: hồ sơ đổi
   // (nộp ở tab khác rồi lại bị từ chối) thì trang hiện lý do của hồ sơ mới trước, không vào thẳng form.
   const [resubmittingId, setResubmittingId] = useState<number | null>(null)
   const [justSubmitted, setJustSubmitted] = useState(false)
@@ -50,7 +51,10 @@ export default function LandlordApplicationPage() {
     // camera chụp giấy tờ...) thì TanStack Query vẫn giữ dữ liệu cũ: lỗi đó hiện ở đầu trang, form
     // không bị gỡ ra làm mất số CCCD và ảnh đã tải (docs/frontend-screens.md mục 1).
     content = <ApiErrorAlert error={error} onRetry={() => void refetch()} />
-  } else if (application === null || (application.status === 'TuChoi' && resubmittingId === application.id)) {
+  } else if (
+    application === null ||
+    ((application.status === 'TuChoi' || application.status === 'DaThuHoi') && resubmittingId === application.id)
+  ) {
     content = (
       <ApplicationForm
         previousRejectReason={application?.rejectReason ?? null}
@@ -128,7 +132,8 @@ function ApplicationStatus({ application, justSubmitted, onResubmit }: Applicati
           <dt className="text-muted-foreground">Ngày nộp</dt>
           <dd>{formatDate(submittedAt)}</dd>
         </div>
-        {reviewedAt && (
+        {/* Với hồ sơ bị thu hồi, `reviewedAt` là ngày duyệt trước đây chứ không phải ngày thu hồi. */}
+        {reviewedAt && status !== 'DaThuHoi' && (
           <div className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">Ngày xử lý</dt>
             <dd>{formatDate(reviewedAt)}</dd>
@@ -153,6 +158,16 @@ function ApplicationStatus({ application, justSubmitted, onResubmit }: Applicati
           <p className="text-sm text-muted-foreground">Bổ sung giấy tờ theo lý do trên rồi nộp lại hồ sơ mới.</p>
           <Button type="button" size="page" className="md:self-start" onClick={onResubmit}>
             Nộp lại hồ sơ
+          </Button>
+        </>
+      )}
+
+      {status === 'DaThuHoi' && (
+        <>
+          <p className="text-sm">Vai trò Chủ trọ của bạn đã bị thu hồi.</p>
+          <p className="text-sm text-muted-foreground">Muốn cho thuê trở lại, nộp hồ sơ mới để Admin xét duyệt.</p>
+          <Button type="button" size="page" className="md:self-start" onClick={onResubmit}>
+            Nộp hồ sơ mới
           </Button>
         </>
       )}
@@ -209,7 +224,7 @@ const normalizeIdCardNumber = (value: string) => value.replace(/\s+/g, '')
 interface ApplicationFormProps {
   /** Lý do hồ sơ trước bị từ chối, hiện ở đầu form khi nộp lại. */
   previousRejectReason: string | null
-  /** Chỉ có khi nộp lại: quay về xem hồ sơ bị từ chối. */
+  /** Chỉ có khi nộp lại: quay về xem hồ sơ bị từ chối hoặc bị thu hồi. */
   onCancel?: () => void
   onSubmitted: () => void
 }

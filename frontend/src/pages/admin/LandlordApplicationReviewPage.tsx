@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, ExternalLink, FileText, ImageOff, Phone } from 'lucide-react'
+import { CircleCheck, CircleX, ExternalLink, FileText, ImageOff, Phone, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useLocation, useParams } from 'react-router'
@@ -35,7 +35,7 @@ interface ReviewLocationState {
  * AD2 — Duyệt hồ sơ Chủ trọ (docs/frontend-screens.md mục 7). Hiện thông tin người nộp, số CCCD
  * và ba ảnh giấy tờ (FR-10). Hồ sơ chờ duyệt thì Admin gọi số điện thoại của người nộp rồi nhập lại
  * đúng số đã gọi để duyệt, hoặc từ chối kèm lý do (FR-08). Duyệt, từ chối xong thì ở lại trang,
- * hiện `toast` và tải lại dữ liệu.
+ * hiện `toast` và tải lại dữ liệu. Người nộp từng bị thu hồi vai trò thì có cảnh báo ở đầu trang (FR-168).
  */
 export default function LandlordApplicationReviewPage() {
   const { id } = useParams()
@@ -90,6 +90,13 @@ function ReviewContent({ application, onReloadDocuments }: ReviewContentProps) {
         status={<StatusBadge kind="landlordApplication" status={application.status} />}
         subtitle={application.applicantEmail}
       />
+
+      {application.previouslyRevoked && (
+        <Alert className="border-warning/40">
+          <TriangleAlert />
+          <AlertTitle>Người nộp từng bị thu hồi vai trò Chủ trọ khi xử lý khiếu nại</AlertTitle>
+        </Alert>
+      )}
 
       {/* Thông tin và giấy tờ ở cột chính để đối chiếu; khối xử lý ở cột phụ, dưới `xl` nằm cuối trang như trước. */}
       <DetailLayout
