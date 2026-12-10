@@ -235,6 +235,213 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_logs", (string)null);
                 });
 
+            modelBuilder.Entity("SmartRent.Domain.Entities.Complaint", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<long?>("AcceptedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("accepted_by_user_id");
+
+                    b.Property<long?>("AccusedUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("accused_user_id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<long>("ComplainantUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("complainant_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<string[]>("ResolutionActions")
+                        .HasColumnType("text[]")
+                        .HasColumnName("resolution_actions");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<long?>("ResolvedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("resolved_by_user_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<long>("TargetId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_complaints");
+
+                    b.HasIndex("AcceptedByUserId")
+                        .HasDatabaseName("ix_complaints_accepted_by_user_id");
+
+                    b.HasIndex("AccusedUserId")
+                        .HasDatabaseName("ix_complaints_accused_user_id");
+
+                    b.HasIndex("ComplainantUserId")
+                        .HasDatabaseName("ix_complaints_complainant_user_id");
+
+                    b.HasIndex("ResolvedByUserId")
+                        .HasDatabaseName("ix_complaints_resolved_by_user_id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_complaints_status_created_at");
+
+                    b.HasIndex("ComplainantUserId", "TargetType", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_complaints_complainant_target_dang_mo")
+                        .HasFilter("status IN ('ChoXuLy', 'DangXemXet', 'ChoBoSung')");
+
+                    b.ToTable("complaints", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_complaints_category", "category IN ('TinGiaMao', 'LuaDao', 'ViPhamThoaThuan', 'KhauTruThanhLy', 'QuayRoi', 'Khac')");
+
+                            t.HasCheckConstraint("ck_complaints_resolution_actions", "resolution_actions IS NULL OR (cardinality(resolution_actions) >= 1 AND resolution_actions <@ ARRAY['CanhCao', 'AnTin', 'GoAnTin', 'AnMoiTin', 'GoAnMoiTin', 'KhoaTaiKhoan', 'ThuHoiVaiTroChuTro']::text[])");
+
+                            t.HasCheckConstraint("ck_complaints_resolution_actions_da_xu_ly", "(status = 'DaXuLy') = (resolution_actions IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_complaints_resolution_note", "status NOT IN ('DaXuLy', 'BacBo') OR resolution_note IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_complaints_status", "status IN ('ChoXuLy', 'DangXemXet', 'ChoBoSung', 'DaXuLy', 'BacBo', 'DaDong')");
+
+                            t.HasCheckConstraint("ck_complaints_target_type", "target_type IN ('Room', 'Contract', 'Invoice', 'MaintenanceRequest', 'RoommateProfile')");
+                        });
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.ComplaintImage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ComplaintId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("complaint_id");
+
+                    b.Property<long?>("ComplaintSupplementId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("complaint_supplement_id");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("display_order");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_complaint_images");
+
+                    b.HasIndex("ComplaintId")
+                        .HasDatabaseName("ix_complaint_images_complaint_id");
+
+                    b.HasIndex("ComplaintSupplementId")
+                        .HasDatabaseName("ix_complaint_images_complaint_supplement_id");
+
+                    b.ToTable("complaint_images", (string)null);
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.ComplaintSupplement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ComplaintId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("complaint_id");
+
+                    b.Property<string>("RequestNote")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("request_note");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<long>("RequestedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<DateTimeOffset?>("RespondedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("responded_at");
+
+                    b.Property<string>("ResponseText")
+                        .HasColumnType("text")
+                        .HasColumnName("response_text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_complaint_supplements");
+
+                    b.HasIndex("ComplaintId")
+                        .HasDatabaseName("ix_complaint_supplements_complaint_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_complaint_supplements_requested_by_user_id");
+
+                    b.HasIndex(new[] { "ComplaintId" }, "ux_complaint_supplements_complaint_dang_cho")
+                        .IsUnique()
+                        .HasDatabaseName("ux_complaint_supplements_complaint_dang_cho")
+                        .HasFilter("responded_at IS NULL");
+
+                    b.ToTable("complaint_supplements", (string)null);
+                });
+
             modelBuilder.Entity("SmartRent.Domain.Entities.Contract", b =>
                 {
                     b.Property<long>("Id")
@@ -1746,6 +1953,10 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_locked");
 
+                    b.Property<DateTimeOffset?>("ListingSuspendedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("listing_suspended_at");
+
                     b.Property<string>("LockReason")
                         .HasColumnType("text")
                         .HasColumnName("lock_reason");
@@ -1878,6 +2089,73 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_audit_logs_users_actor_user_id");
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.Complaint", b =>
+                {
+                    b.HasOne("SmartRent.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_complaints_users_accepted_by_user_id");
+
+                    b.HasOne("SmartRent.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("AccusedUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_complaints_users_accused_user_id");
+
+                    b.HasOne("SmartRent.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ComplainantUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_complaints_users_complainant_user_id");
+
+                    b.HasOne("SmartRent.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_complaints_users_resolved_by_user_id");
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.ComplaintImage", b =>
+                {
+                    b.HasOne("SmartRent.Domain.Entities.Complaint", "Complaint")
+                        .WithMany("Images")
+                        .HasForeignKey("ComplaintId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_complaint_images_complaints_complaint_id");
+
+                    b.HasOne("SmartRent.Domain.Entities.ComplaintSupplement", "ComplaintSupplement")
+                        .WithMany("Images")
+                        .HasForeignKey("ComplaintSupplementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_complaint_images_complaint_supplements_complaint_supplement");
+
+                    b.Navigation("Complaint");
+
+                    b.Navigation("ComplaintSupplement");
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.ComplaintSupplement", b =>
+                {
+                    b.HasOne("SmartRent.Domain.Entities.Complaint", "Complaint")
+                        .WithMany("Supplements")
+                        .HasForeignKey("ComplaintId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_complaint_supplements_complaints_complaint_id");
+
+                    b.HasOne("SmartRent.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_complaint_supplements_users_requested_by_user_id");
+
+                    b.Navigation("Complaint");
                 });
 
             modelBuilder.Entity("SmartRent.Domain.Entities.Contract", b =>
@@ -2238,6 +2516,18 @@ namespace SmartRent.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_roommate_profiles_users_tenant_user_id");
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.Complaint", b =>
+                {
+                    b.Navigation("Images");
+
+                    b.Navigation("Supplements");
+                });
+
+            modelBuilder.Entity("SmartRent.Domain.Entities.ComplaintSupplement", b =>
+                {
+                    b.Navigation("Images");
                 });
 
             modelBuilder.Entity("SmartRent.Domain.Entities.Contract", b =>

@@ -1,0 +1,279 @@
+using SmartRent.Domain.Entities;
+using SmartRent.Domain.Enums;
+
+namespace SmartRent.UnitTests;
+
+/// <summary>Vòng đời khiếu nại — BP-13, tài liệu phân tích mục 8.9, database-design mục 12.1.</summary>
+public class ComplaintLifecycleTests
+{
+    /// <summary>Người thuê gửi lúc 9 giờ 07/12/2026 giờ Việt Nam.</summary>
+    private static readonly DateTimeOffset CreatedAt = new(2026, 12, 7, 9, 0, 0, TimeSpan.FromHours(7));
+
+    private const long TenantId = 21;
+    private const long LandlordId = 8;
+    private const long AdminId = 1;
+
+    private static Complaint NewComplaint(IReadOnlyList<string>? imagePaths = null) => Complaint.Submit(
+        TenantId,
+        ComplaintTargetType.Invoice,
+        88,
+        LandlordId,
+        ComplaintCategory.KhauTruThanhLy,
+        "Chủ trọ trừ 2.000.000 đồng sơn lại tường.",
+        imagePaths ?? [],
+        CreatedAt);
+
+    private static Complaint Reviewing()
+    {
+        var complaint = NewComplaint();
+        complaint.Accept(AdminId, CreatedAt.AddHours(1));
+        return complaint;
+    }
+
+    /// <summary>Admin yêu cầu bổ sung lúc 10 giờ 08/12/2026.</summary>
+    private static readonly DateTimeOffset RequestedAt = CreatedAt.AddHours(25);
+
+    private static Complaint WaitingForSupplement()
+    {
+        var complaint = Reviewing();
+        complaint.RequestInfo("Gửi thêm ảnh tường lúc nhận phòng.", AdminId, RequestedAt);
+        return complaint;
+    }
+
+    [Fact]
+    public void Submit_ChoXuLy_GiuNguoiBiKhieuNaiVaThuTuAnh()
+    {
+        var complaint = NewComplaint(["a.jpg", "b.jpg"]);
+
+        Assert.Equal(ComplaintStatus.ChoXuLy, complaint.Status);
+        Assert.True(complaint.IsOpen);
+        Assert.Equal(LandlordId, complaint.AccusedUserId);
+        Assert.Equal(CreatedAt, complaint.CreatedAt);
+        Assert.Equal(["a.jpg", "b.jpg"], complaint.Images.OrderBy(i => i.DisplayOrder).Select(i => i.Url));
+        Assert.All(complaint.Images, i => Assert.Null(i.ComplaintSupplement));
+        Assert.Null(complaint.SupplementDeadline);
+    }
+
+    [Fact]
+    public void Accept_ChoXuLySangDangXemXet_GhiAdminTiepNhan()
+    {
+        var complaint = NewComplaint();
+        var acceptedAt = CreatedAt.AddHours(1);
+
+        complaint.Accept(AdminId, acceptedAt);
+
+        Assert.Equal(ComplaintStatus.DangXemXet, complaint.Status);
+        Assert.Equal(acceptedAt, complaint.AcceptedAt);
+        Assert.Equal(AdminId, complaint.AcceptedByUserId);
+        Assert.True(complaint.CanViewTarget);
+    }
+
+    [Fact]
+    public void RequestInfo_DangXemXetSangChoBoSung_HanLa168GioSauLanYeuCau()
+    {
+        var complaint = WaitingForSupplement();
+
+        Assert.Equal(ComplaintStatus.ChoBoSung, complaint.Status);
+        Assert.True(complaint.IsOpen);
+        Assert.True(complaint.CanViewTarget);
+        var pending = Assert.Single(complaint.Supplements);
+        Assert.Same(pending, complaint.PendingSupplement);
+        Assert.Equal(AdminId, pending.RequestedByUserId);
+        // 10 giờ 08/12 + 168 giờ = 10 giờ 15/12/2026
+        Assert.Equal(new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.FromHours(7)), complaint.SupplementDeadline);
+    }
+
+    [Fact]
+    public void Supplement_DungHan_VeDangXemXetVaGanAnhVaoLanBoSung()
+    {
+        var complaint = WaitingForSupplement();
+        var respondedAt = RequestedAt.AddHours(168);
+
+        Assert.True(complaint.CanSupplement(respondedAt));
+        complaint.Supplement("Ảnh tường lúc nhận phòng.", ["c.jpg"], respondedAt);
+
+        Assert.Equal(ComplaintStatus.DangXemXet, complaint.Status);
+        var supplement = Assert.Single(complaint.Supplements);
+        Assert.Equal("Ảnh tường lúc nhận phòng.", supplement.ResponseText);
+        Assert.Equal(respondedAt, supplement.RespondedAt);
+        Assert.Null(complaint.PendingSupplement);
+        Assert.Null(complaint.SupplementDeadline);
+        var image = Assert.Single(complaint.Images);
+        Assert.Same(supplement, image.ComplaintSupplement);
+        Assert.Equal(0, image.DisplayOrder);
+        Assert.Same(image, Assert.Single(supplement.Images));
+    }
+
+    [Fact]
+    public void Supplement_QuaMotGiay168Gio_KhongBoSungDuocMaTuDong()
+    {
+        var complaint = WaitingForSupplement();
+        var now = RequestedAt.AddHours(168).AddSeconds(1);
+
+        Assert.False(complaint.CanSupplement(now));
+        Assert.True(complaint.ShouldAutoClose(now));
+        Assert.Throws<InvalidOperationException>(() => complaint.Supplement("Muộn.", [], now));
+        Assert.Equal(ComplaintStatus.ChoBoSung, complaint.Status);
+    }
+
+    [Fact]
+    public void AutoClose_QuaHan_DaDongVaGiuLanYeuCauChuaTraLoi()
+    {
+        var complaint = WaitingForSupplement();
+        var now = RequestedAt.AddHours(169);
+
+        complaint.AutoClose(now);
+
+        Assert.Equal(ComplaintStatus.DaDong, complaint.Status);
+        Assert.Equal(now, complaint.ClosedAt);
+        Assert.False(complaint.IsOpen);
+        Assert.False(complaint.CanViewTarget);
+        Assert.Null(Assert.Single(complaint.Supplements).RespondedAt);
+    }
+
+    [Fact]
+    public void AutoClose_ChuaQuaHan_KhongDong()
+    {
+        var complaint = WaitingForSupplement();
+        var now = RequestedAt.AddHours(168);
+
+        Assert.False(complaint.ShouldAutoClose(now));
+        Assert.Throws<InvalidOperationException>(() => complaint.AutoClose(now));
+    }
+
+    [Fact]
+    public void RequestInfo_LanThuHai_HanTinhLaiTuLanYeuCauGanNhat()
+    {
+        var complaint = WaitingForSupplement();
+        complaint.Supplement("Lần một.", [], RequestedAt.AddHours(2));
+        var secondRequest = RequestedAt.AddHours(100);
+
+        complaint.RequestInfo("Gửi thêm biên bản bàn giao.", AdminId, secondRequest);
+
+        Assert.Equal(2, complaint.Supplements.Count);
+        Assert.Equal(secondRequest, complaint.PendingSupplement!.RequestedAt);
+        Assert.Equal(secondRequest.AddHours(168), complaint.SupplementDeadline);
+        // Đã quá 168 giờ tính từ lần đầu nhưng vẫn trong hạn của lần thứ hai.
+        Assert.True(complaint.CanSupplement(RequestedAt.AddHours(200)));
+        Assert.False(complaint.ShouldAutoClose(RequestedAt.AddHours(200)));
+    }
+
+    [Fact]
+    public void Reject_DangXemXetSangBacBo_LyDoLuuVaoResolutionNote()
+    {
+        var complaint = Reviewing();
+        var now = CreatedAt.AddHours(5);
+
+        complaint.Reject("Khoản trừ có biên bản hai bên ký.", AdminId, now);
+
+        Assert.Equal(ComplaintStatus.BacBo, complaint.Status);
+        Assert.Equal("Khoản trừ có biên bản hai bên ký.", complaint.ResolutionNote);
+        Assert.Null(complaint.ResolutionActions);
+        Assert.Equal(now, complaint.ResolvedAt);
+        Assert.Equal(AdminId, complaint.ResolvedByUserId);
+        Assert.False(complaint.IsOpen);
+    }
+
+    [Fact]
+    public void Resolve_DangXemXetSangDaXuLy_GhiKetLuanVaBienPhap()
+    {
+        var complaint = Reviewing();
+        var now = CreatedAt.AddHours(5);
+
+        complaint.Resolve("Trừ cọc không có căn cứ.", [ComplaintResolutionAction.CanhCao], AdminId, now);
+
+        Assert.Equal(ComplaintStatus.DaXuLy, complaint.Status);
+        Assert.Equal("Trừ cọc không có căn cứ.", complaint.ResolutionNote);
+        Assert.Equal([ComplaintResolutionAction.CanhCao], complaint.ResolutionActions);
+        Assert.Equal(now, complaint.ResolvedAt);
+        Assert.Equal(AdminId, complaint.ResolvedByUserId);
+    }
+
+    [Fact]
+    public void Resolve_BienPhapRongHoacTrung_BaoLoiVaKhongDoiTrangThai()
+    {
+        var complaint = Reviewing();
+
+        Assert.Throws<ArgumentException>(() => complaint.Resolve("Kết luận.", [], AdminId, CreatedAt));
+        Assert.Throws<ArgumentException>(() => complaint.Resolve(
+            "Kết luận.", [ComplaintResolutionAction.AnTin, ComplaintResolutionAction.AnTin], AdminId, CreatedAt));
+        Assert.Equal(ComplaintStatus.DangXemXet, complaint.Status);
+    }
+
+    public static TheoryData<ComplaintStatus> AllStatuses => new(Enum.GetValues<ComplaintStatus>());
+
+    /// <summary>Mỗi thao tác chỉ chạy đúng trạng thái nguồn ở database-design mục 12.1; ngoài ra là 409.</summary>
+    [Theory]
+    [MemberData(nameof(AllStatuses))]
+    public void ChuyenTiepNgoaiVongDoi_BiTuChoi(ComplaintStatus status)
+    {
+        var complaint = InStatus(status);
+        var now = RequestedAt.AddHours(1);
+
+        Assert.Equal(status == ComplaintStatus.ChoXuLy, complaint.CanAccept);
+        Assert.Equal(status == ComplaintStatus.DangXemXet, complaint.CanRequestInfo);
+        Assert.Equal(status == ComplaintStatus.DangXemXet, complaint.CanReject);
+        Assert.Equal(status == ComplaintStatus.DangXemXet, complaint.CanResolve);
+        Assert.Equal(status == ComplaintStatus.ChoBoSung, complaint.CanSupplement(now));
+        Assert.Equal(status is ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung, complaint.CanViewTarget);
+        Assert.Equal(
+            status is ComplaintStatus.ChoXuLy or ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung,
+            complaint.IsOpen);
+
+        if (!complaint.CanAccept)
+        {
+            Assert.Throws<InvalidOperationException>(() => InStatus(status).Accept(AdminId, now));
+        }
+
+        if (!complaint.CanRequestInfo)
+        {
+            Assert.Throws<InvalidOperationException>(() => InStatus(status).RequestInfo("Ghi chú.", AdminId, now));
+        }
+
+        if (!complaint.CanReject)
+        {
+            Assert.Throws<InvalidOperationException>(() => InStatus(status).Reject("Lý do.", AdminId, now));
+        }
+
+        if (!complaint.CanResolve)
+        {
+            Assert.Throws<InvalidOperationException>(() => InStatus(status).Resolve(
+                "Kết luận.", [ComplaintResolutionAction.CanhCao], AdminId, now));
+        }
+
+        if (!complaint.CanSupplement(now))
+        {
+            Assert.Throws<InvalidOperationException>(() => InStatus(status).Supplement("Bổ sung.", [], now));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => InStatus(status).AutoClose(now));
+    }
+
+    /// <summary>Đưa khiếu nại tới trạng thái cần thử bằng đúng các bước của vòng đời.</summary>
+    private static Complaint InStatus(ComplaintStatus status)
+    {
+        switch (status)
+        {
+            case ComplaintStatus.ChoXuLy:
+                return NewComplaint();
+            case ComplaintStatus.DangXemXet:
+                return Reviewing();
+            case ComplaintStatus.ChoBoSung:
+                return WaitingForSupplement();
+            case ComplaintStatus.DaXuLy:
+                var resolved = Reviewing();
+                resolved.Resolve("Kết luận.", [ComplaintResolutionAction.CanhCao], AdminId, CreatedAt.AddHours(2));
+                return resolved;
+            case ComplaintStatus.BacBo:
+                var rejected = Reviewing();
+                rejected.Reject("Lý do.", AdminId, CreatedAt.AddHours(2));
+                return rejected;
+            case ComplaintStatus.DaDong:
+                var closed = WaitingForSupplement();
+                closed.AutoClose(RequestedAt.AddHours(169));
+                return closed;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(status));
+        }
+    }
+}
