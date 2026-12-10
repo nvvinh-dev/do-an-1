@@ -15,6 +15,10 @@ export interface AdminDashboard {
   properties: number
   rooms: number
   pendingLandlordApplications: number
+  /** Khiếu nại ở `ChoXuLy`. */
+  pendingComplaints: number
+  /** Khiếu nại ở `DangXemXet`; khiếu nại chờ người gửi bổ sung không tính. */
+  reviewingComplaints: number
 }
 
 /** Hóa đơn còn phải thu: số hóa đơn và tổng phần còn phải trả (docs/api-design.md mục 12). */
