@@ -54,6 +54,17 @@ public class AdminComplaintsController : ControllerBase
             : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 
+    /// <summary>Đọc bản ghi liên kết của khiếu nại đang mở (BR-24); mỗi lần đọc ghi một dòng nhật ký.</summary>
+    [HttpGet("{id:long}/target")]
+    public async Task<IActionResult> Target(long id, CancellationToken cancellationToken)
+    {
+        var result = await _service.GetTargetAsync(this.CurrentUserId(), id, cancellationToken);
+
+        return result.Succeeded
+            ? Ok(result.Value)
+            : Problem(detail: result.Error, statusCode: result.StatusCode);
+    }
+
     /// <summary>Tiếp nhận: Chờ xử lý → Đang xem xét.</summary>
     [HttpPost("{id:long}/accept")]
     public async Task<IActionResult> Accept(long id, CancellationToken cancellationToken)
@@ -74,6 +85,15 @@ public class AdminComplaintsController : ControllerBase
         RejectComplaintRequest request,
         CancellationToken cancellationToken)
         => ToActionResult(await _service.RejectAsync(this.CurrentUserId(), id, request.Reason, cancellationToken));
+
+    /// <summary>Xử lý kèm biện pháp: Đang xem xét → Đã xử lý.</summary>
+    [HttpPost("{id:long}/resolve")]
+    public async Task<IActionResult> Resolve(
+        long id,
+        ResolveComplaintRequest request,
+        CancellationToken cancellationToken)
+        => ToActionResult(await _service.ResolveAsync(
+            this.CurrentUserId(), id, request.Note, request.Actions!, cancellationToken));
 
     private IActionResult ToActionResult(ServiceResult result)
         => result.Succeeded

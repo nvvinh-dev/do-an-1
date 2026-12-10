@@ -121,6 +121,27 @@ public class UserAdminService
         string reason,
         CancellationToken cancellationToken = default)
     {
+        var result = await ApplyLockAsync(adminUserId, targetUserId, reason, complaintId: null, cancellationToken);
+
+        if (result.Succeeded)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Khóa tài khoản kèm nhật ký và thông báo nhưng không lưu — cho xử lý khiếu nại (BP-13), để bên gọi lưu cùng các
+    /// thay đổi khác. <paramref name="complaintId"/> có giá trị thì được ghi vào nhật ký (FR-170).
+    /// </summary>
+    public async Task<ServiceResult> ApplyLockAsync(
+        long adminUserId,
+        long targetUserId,
+        string reason,
+        long? complaintId,
+        CancellationToken cancellationToken = default)
+    {
         // Tự khóa chính mình sẽ làm mất quyền quản trị và không có đường khôi phục
         // trong hệ thống, nên chặn từ đầu.
         if (adminUserId == targetUserId)
@@ -151,7 +172,9 @@ public class UserAdminService
             nameof(AppUser),
             user.Id,
             new { IsLocked = false },
-            new { IsLocked = true, Reason = trimmedReason });
+            complaintId is { } id
+                ? new { IsLocked = true, Reason = trimmedReason, ComplaintId = id }
+                : new { IsLocked = true, Reason = trimmedReason });
 
         _notifier.Notify(
             user.Id,
@@ -160,8 +183,6 @@ public class UserAdminService
             $"Lý do: {trimmedReason}.",
             nameof(AppUser),
             user.Id);
-
-        await _db.SaveChangesAsync(cancellationToken);
 
         return ServiceResult.Ok();
     }

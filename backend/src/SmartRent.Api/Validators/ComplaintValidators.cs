@@ -68,3 +68,20 @@ public class RejectComplaintRequestValidator : AbstractValidator<RejectComplaint
             .WithMessage("Lý do bác bỏ tối đa 500 ký tự.");
     }
 }
+
+public class ResolveComplaintRequestValidator : AbstractValidator<ResolveComplaintRequest>
+{
+    public ResolveComplaintRequestValidator()
+    {
+        RuleFor(x => x.Note)
+            .NotEmpty()
+            .Must(n => n is null || n.Trim().Length <= 500)
+            .WithMessage("Kết luận tối đa 500 ký tự.");
+        RuleFor(x => x.Actions)
+            .NotEmpty()
+            .WithMessage("Chọn ít nhất một biện pháp.")
+            .Must(a => a is null || a.Distinct().Count() == a.Count)
+            .WithMessage("Các biện pháp không được trùng nhau.");
+        RuleForEach(x => x.Actions).IsInEnum();
+    }
+}

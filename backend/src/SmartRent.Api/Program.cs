@@ -209,6 +209,7 @@ builder.Services.AddScoped<RoommateConnectionService>();
 builder.Services.AddScoped<AssistantService>();
 builder.Services.AddScoped<RoommateMatchExplanationService>();
 builder.Services.AddScoped<ComplaintTargetLabelBuilder>();
+builder.Services.AddScoped<ComplaintTargetBuilder>();
 builder.Services.AddScoped<ComplaintService>();
 builder.Services.AddScoped<ComplaintAdminService>();
 builder.Services.AddSingleton<LocationCatalog>();
