@@ -22,7 +22,7 @@ public class Complaint
 
     /// <summary>
     /// Người bị khiếu nại, server suy ra từ đối tượng lúc gửi (FR-157) và không đổi về sau. Null khi Chủ trọ
-    /// khiếu nại phòng của chính mình để xin xem xét lại việc ẩn tin.
+    /// khiếu nại phòng của chính mình để xin xem xét lại việc ẩn tin hoặc lệnh cấm đăng tin.
     /// </summary>
     public long? AccusedUserId { get; set; }
 
@@ -68,7 +68,11 @@ public class Complaint
     /// <summary>ChoXuLy, DangXemXet, ChoBoSung — mỗi người tối đa một khiếu nại đang mở mỗi đối tượng (FR-158).</summary>
     public bool IsOpen => Status is ComplaintStatus.ChoXuLy or ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung;
 
-    /// <summary>Lần yêu cầu bổ sung chưa được trả lời; chỉ có khi khiếu nại đang ChoBoSung.</summary>
+    /// <summary>
+    /// Lần yêu cầu bổ sung chưa được trả lời. Khác null cả khi khiếu nại đã DaDong vì quá hạn (<see cref="AutoClose"/>
+    /// giữ nguyên lần đó), nên muốn biết còn chờ bổ sung thì xét <see cref="Status"/> là ChoBoSung, không xét
+    /// thuộc tính này.
+    /// </summary>
     public ComplaintSupplement? PendingSupplement => Supplements.SingleOrDefault(s => s.IsPending);
 
     /// <summary>Hạn bổ sung; chỉ có khi khiếu nại đang ChoBoSung.</summary>
