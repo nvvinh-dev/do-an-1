@@ -487,8 +487,9 @@ public class MaintenanceRequestService
     }
 
     /// <summary>
-    /// Tác vụ định kỳ — BP-08 A4, FR-147: sự cố ở Mới quá 72 giờ thì Người thuê nhận một thông báo gợi ý gửi khiếu
-    /// nại; sự cố giữ nguyên trạng thái. Mỗi sự cố chỉ gửi một lần: bỏ qua sự cố đã có thông báo cùng loại.
+    /// Tác vụ định kỳ — BP-08 A4, FR-147: sự cố ở Mới quá 72 giờ thì Người thuê nhận một thông báo nhắc liên hệ trực
+    /// tiếp Chủ trọ, và gửi khiếu nại liên kết tới sự cố nếu vẫn không được xử lý (FR-157); sự cố giữ nguyên trạng thái.
+    /// Mỗi sự cố chỉ gửi một lần: bỏ qua sự cố đã có thông báo cùng loại.
     /// </summary>
     public async Task<int> RemindUnacceptedAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
@@ -518,7 +519,8 @@ public class MaintenanceRequestService
                 OverdueAcceptanceEvent,
                 "Sự cố chưa được tiếp nhận",
                 $"Sự cố \"{m.Title}\" ở phòng {m.RoomCode} ({m.PropertyName}) đã quá 72 giờ mà Chủ trọ chưa tiếp nhận. " +
-                "Bạn hãy liên hệ trực tiếp Chủ trọ để được hỗ trợ.",
+                "Bạn hãy liên hệ trực tiếp Chủ trọ để được hỗ trợ. Nếu vẫn không được xử lý, bạn có thể gửi khiếu nại " +
+                "liên kết tới sự cố này.",
                 nameof(MaintenanceRequest),
                 m.Id);
         }
