@@ -25,12 +25,24 @@ export interface AuditLog {
   occurredAt: string
 }
 
-/** Các `entity_type` nhật ký ghi ở Phase 1 (database-design mục 7.3). */
-export const AUDIT_ENTITY_TYPES = ['LandlordApplication', 'AppUser', 'Room', 'Contract', 'Invoice'] as const
+/**
+ * Các `entity_type` của nhật ký (database-design mục 7.3). `MaintenanceRequest` và `RoommateProfile` chưa có thao tác nào
+ * ghi nhật ký, nhưng là đối tượng của khiếu nại nên AD5 dẫn sang AD4 lọc theo chúng.
+ */
+export const AUDIT_ENTITY_TYPES = [
+  'LandlordApplication',
+  'AppUser',
+  'Room',
+  'Contract',
+  'Invoice',
+  'MaintenanceRequest',
+  'RoommateProfile',
+  'Complaint',
+] as const
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number]
 
-/** Các `action` nhật ký ghi ở Phase 1 (database-design mục 7.3), theo thứ tự của danh mục. */
+/** Các `action` của nhật ký (database-design mục 7.3), theo thứ tự của danh mục. */
 export const AUDIT_ACTIONS = [
   'DuyetHoSoChuTro',
   'TuChoiHoSoChuTro',
@@ -51,6 +63,13 @@ export const AUDIT_ACTIONS = [
   'HoanTatThanhLy',
   'GhiNhanThanhToanQuaCong',
   'GhiNhanCocQuaCong',
+  'CanhCaoTaiKhoan',
+  'AnTinDang',
+  'GoAnTinDang',
+  'CamDangTin',
+  'GoCamDangTin',
+  'ThuHoiVaiTroChuTro',
+  'XemDuLieuKhieuNai',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
