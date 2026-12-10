@@ -29,4 +29,16 @@ public class LandlordApplication
 
     /// <summary>Bắt buộc có giá trị khi <see cref="Status"/> là TuChoi.</summary>
     public string? RejectReason { get; set; }
+
+    /// <summary>FR-168: thu hồi vai trò Chủ trọ — Đã duyệt → Đã thu hồi (kết thúc), giữ nguyên người và lúc duyệt.</summary>
+    /// <exception cref="InvalidOperationException">Gọi khi hồ sơ không ở Đã duyệt — lỗi lập trình.</exception>
+    public void Revoke()
+    {
+        if (Status != LandlordApplicationStatus.DaDuyet)
+        {
+            throw new InvalidOperationException($"Hồ sơ Chủ trọ {Id} ở trạng thái {Status}: không thu hồi được.");
+        }
+
+        Status = LandlordApplicationStatus.DaThuHoi;
+    }
 }

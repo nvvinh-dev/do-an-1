@@ -65,7 +65,7 @@ public class ComplaintLifecycleTests
         Assert.Equal(ComplaintStatus.DangXemXet, complaint.Status);
         Assert.Equal(acceptedAt, complaint.AcceptedAt);
         Assert.Equal(AdminId, complaint.AcceptedByUserId);
-        Assert.True(complaint.CanViewTarget);
+        Assert.True(complaint.CanViewTarget(acceptedAt));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class ComplaintLifecycleTests
 
         Assert.Equal(ComplaintStatus.ChoBoSung, complaint.Status);
         Assert.True(complaint.IsOpen);
-        Assert.True(complaint.CanViewTarget);
+        Assert.True(complaint.CanViewTarget(RequestedAt));
         var pending = Assert.Single(complaint.Supplements);
         Assert.Same(pending, complaint.PendingSupplement);
         Assert.Equal(AdminId, pending.RequestedByUserId);
@@ -117,6 +117,17 @@ public class ComplaintLifecycleTests
     }
 
     [Fact]
+    public void CanViewTarget_ChoBoSungQua168Gio_KhongDocDuocDuChuaDong()
+    {
+        var complaint = WaitingForSupplement();
+        var deadline = RequestedAt.AddHours(168);
+
+        Assert.True(complaint.CanViewTarget(deadline));
+        Assert.False(complaint.CanViewTarget(deadline.AddSeconds(1)));
+        Assert.Equal(ComplaintStatus.ChoBoSung, complaint.Status);
+    }
+
+    [Fact]
     public void AutoClose_QuaHan_DaDongVaGiuLanYeuCauChuaTraLoi()
     {
         var complaint = WaitingForSupplement();
@@ -127,7 +138,7 @@ public class ComplaintLifecycleTests
         Assert.Equal(ComplaintStatus.DaDong, complaint.Status);
         Assert.Equal(now, complaint.ClosedAt);
         Assert.False(complaint.IsOpen);
-        Assert.False(complaint.CanViewTarget);
+        Assert.False(complaint.CanViewTarget(now));
         Assert.Null(Assert.Single(complaint.Supplements).RespondedAt);
     }
 
@@ -270,7 +281,7 @@ public class ComplaintLifecycleTests
         Assert.Equal(status == ComplaintStatus.DangXemXet, complaint.CanReject);
         Assert.Equal(status == ComplaintStatus.DangXemXet, complaint.CanResolve);
         Assert.Equal(status == ComplaintStatus.ChoBoSung, complaint.CanSupplement(now));
-        Assert.Equal(status is ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung, complaint.CanViewTarget);
+        Assert.Equal(status is ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung, complaint.CanViewTarget(now));
         Assert.Equal(
             status is ComplaintStatus.ChoXuLy or ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung,
             complaint.IsOpen);

@@ -232,26 +232,29 @@ public class ComplaintAdminService
     }
 
     /// <summary>
-    /// FR-164, BR-24: nội dung bản ghi liên kết, chỉ khi khiếu nại đang xem xét hoặc chờ bổ sung. Nhật ký lưu trước khi
-    /// trả dữ liệu: không ghi được nhật ký thì không đọc được.
+    /// FR-164, BR-24: nội dung bản ghi liên kết, chỉ khi khiếu nại đang xem xét hoặc chờ bổ sung còn trong hạn. Nhật ký
+    /// lưu trước khi trả dữ liệu: không ghi được nhật ký thì không đọc được.
     /// </summary>
     public async Task<ServiceResult<ComplaintTargetResponse>> GetTargetAsync(
         long adminUserId,
         long id,
         CancellationToken cancellationToken = default)
     {
-        var complaint = await _db.Complaints.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        var complaint = await _db.Complaints
+            .AsNoTracking()
+            .Include(c => c.Supplements)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
         if (complaint is null)
         {
             return ServiceResult<ComplaintTargetResponse>.Fail(StatusCodes.Status404NotFound, NotFoundMessage);
         }
 
-        if (!complaint.CanViewTarget)
+        if (!complaint.CanViewTarget(DateTimeOffset.UtcNow))
         {
             return ServiceResult<ComplaintTargetResponse>.Fail(
                 StatusCodes.Status409Conflict,
-                "Chỉ đọc được dữ liệu liên kết khi khiếu nại đang xem xét hoặc chờ bổ sung.");
+                "Chỉ đọc được dữ liệu liên kết khi khiếu nại đang xem xét hoặc chờ bổ sung còn trong hạn.");
         }
 
         var target = await _targets.BuildAsync(complaint, cancellationToken);
@@ -381,7 +384,8 @@ public class ComplaintAdminService
 
     /// <summary>
     /// FR-166: DangXemXet → DaXuLy kèm kết luận và biện pháp. Mọi biện pháp chỉ sửa DbContext, lưu bằng đúng một
-    /// SaveChanges ở cuối (một transaction): một biện pháp bị từ chối thì không có gì thay đổi.
+    /// SaveChanges ở cuối: một biện pháp bị từ chối thì không có gì thay đổi. Mở transaction từ đầu để biện pháp khóa
+    /// được dòng phòng trước khi đọc.
     /// </summary>
     public async Task<ServiceResult> ResolveAsync(
         long adminUserId,
@@ -390,6 +394,8 @@ public class ComplaintAdminService
         IReadOnlyList<ComplaintResolutionAction> actions,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+
         var complaint = await _db.Complaints.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
         if (complaint is null)
@@ -421,7 +427,9 @@ public class ComplaintAdminService
 
         var trimmedNote = note.Trim();
 
-        foreach (var action in actions)
+        // Theo thứ tự khai báo của enum, để kết quả không phụ thuộc thứ tự Admin chọn: thu hồi vai trò chạy sau cùng, khi
+        // ẩn tin đã làm xong phần của mình.
+        foreach (var action in actions.Order())
         {
             var result = await ApplyActionAsync(complaint, action, trimmedNote, adminUserId, cancellationToken);
 
@@ -449,7 +457,14 @@ public class ComplaintAdminService
             "Admin đã xử lý khiếu nại liên quan tới bạn. " +
             $"Biện pháp áp dụng: {measures}. Kết luận: {complaint.ResolutionNote}");
 
-        return await SaveAsync(cancellationToken);
+        var saved = await SaveAsync(cancellationToken);
+
+        if (saved.Succeeded)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return saved;
     }
 
     /// <summary>
@@ -478,8 +493,12 @@ public class ComplaintAdminService
                 return await _userAdmin.ApplyLockAsync(
                     adminUserId, complaint.AccusedUserId!.Value, note, complaint.Id, cancellationToken);
 
+            case ComplaintResolutionAction.ThuHoiVaiTroChuTro:
+                return await _userAdmin.ApplyLandlordRevocationAsync(
+                    adminUserId, complaint.AccusedUserId!.Value, complaint.Id, cancellationToken);
+
             default:
-                // Các biện pháp về tin đăng và thu hồi vai trò Chủ trọ chưa nối vào đây.
+                // Bốn biện pháp về tin đăng (ẩn, gỡ ẩn) chưa nối vào đây.
                 return ServiceResult.Fail(
                     StatusCodes.Status501NotImplemented, $"Biện pháp “{ActionLabel(action)}” chưa được hỗ trợ.");
         }

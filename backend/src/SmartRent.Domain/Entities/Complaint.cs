@@ -8,7 +8,8 @@ namespace SmartRent.Domain.Entities;
 /// </summary>
 /// <remarks>
 /// Các hàm đọc lần bổ sung đang chờ (<see cref="PendingSupplement"/>, <see cref="SupplementDeadline"/>,
-/// <see cref="CanSupplement"/>, <see cref="ShouldAutoClose"/>) cần <see cref="Supplements"/> đã được nạp.
+/// <see cref="CanSupplement"/>, <see cref="CanViewTarget"/>, <see cref="ShouldAutoClose"/>) cần <see cref="Supplements"/> đã
+/// được nạp.
 /// </remarks>
 public class Complaint
 {
@@ -87,8 +88,12 @@ public class Complaint
 
     public bool CanResolve => Status == ComplaintStatus.DangXemXet;
 
-    /// <summary>BR-24: Admin chỉ đọc bản ghi liên kết khi khiếu nại đang được xem xét hoặc chờ bổ sung.</summary>
-    public bool CanViewTarget => Status is ComplaintStatus.DangXemXet or ComplaintStatus.ChoBoSung;
+    /// <summary>
+    /// BR-24, FR-164: Admin chỉ đọc bản ghi liên kết khi khiếu nại đang được xem xét, hoặc chờ bổ sung còn trong hạn —
+    /// quá 168 giờ thì không đọc được nữa, dù tác vụ định kỳ chưa kịp đóng.
+    /// </summary>
+    public bool CanViewTarget(DateTimeOffset now)
+        => Status == ComplaintStatus.DangXemXet || CanSupplement(now);
 
     /// <summary>Quá 168 giờ kể từ lần yêu cầu thì không bổ sung được nữa, dù tác vụ định kỳ chưa kịp đóng.</summary>
     public bool CanSupplement(DateTimeOffset now)

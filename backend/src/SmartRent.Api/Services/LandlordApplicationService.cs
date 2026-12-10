@@ -191,6 +191,13 @@ public class LandlordApplicationService
 
         var a = record.Application;
 
+        // FR-168: người nộp từng bị thu hồi vai trò Chủ trọ, để Admin cân nhắc trước khi duyệt.
+        var previouslyRevoked = await _db.LandlordApplications.AnyAsync(
+            other => other.UserId == a.UserId
+                     && other.Id != a.Id
+                     && other.Status == LandlordApplicationStatus.DaThuHoi,
+            cancellationToken);
+
         var documentUrls = await Task.WhenAll(
             _fileStorage.CreateSignedUrlAsync(a.IdCardFrontUrl, DocumentUrlLifetime, cancellationToken),
             _fileStorage.CreateSignedUrlAsync(a.IdCardBackUrl, DocumentUrlLifetime, cancellationToken),
@@ -209,7 +216,8 @@ public class LandlordApplicationService
             a.Status,
             a.SubmittedAt,
             a.ReviewedAt,
-            a.RejectReason));
+            a.RejectReason,
+            previouslyRevoked));
     }
 
     /// <summary>
@@ -282,12 +290,18 @@ public class LandlordApplicationService
         // Admin đã gọi xác minh đúng số này trong lúc duyệt hồ sơ.
         applicant.PhoneNumberConfirmed = true;
 
+        // FR-168: người từng bị thu hồi vai trò được duyệt lại thì hết bị cấm đăng tin; phòng Admin đã ẩn giữ nguyên.
+        var listingSuspendedAt = applicant.ListingSuspendedAt;
+        applicant.ListingSuspendedAt = null;
+
         _auditLogger.Write(
             adminUserId,
             "DuyetHoSoChuTro",
             nameof(LandlordApplication),
             application.Id,
-            new { Status = previous.ToString(), Role = AppRoles.Tenant },
+            listingSuspendedAt is null
+                ? new { Status = previous.ToString(), Role = AppRoles.Tenant }
+                : new { Status = previous.ToString(), Role = AppRoles.Tenant, ListingSuspendedAt = listingSuspendedAt },
             new
             {
                 Status = application.Status.ToString(),

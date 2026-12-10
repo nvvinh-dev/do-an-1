@@ -218,6 +218,46 @@ public class RentalRequestTests
         Assert.Null(request.RejectReason);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(200)] // Quá 168 giờ mà tác vụ chưa chuyển HetHan.
+    public void RejectOnLandlordRevoked_ChoDuyet_TuChoiKhongGiuPhong(int hoursAfterSubmit)
+    {
+        var request = Pending();
+        var now = SubmittedAt.AddHours(hoursAfterSubmit);
+
+        Assert.False(request.RejectOnLandlordRevoked("Chủ trọ không còn cho thuê.", now));
+        Assert.Equal(RentalRequestStatus.TuChoi, request.Status);
+        Assert.Equal("Chủ trọ không còn cho thuê.", request.RejectReason);
+        Assert.Equal(now, request.ProcessedAt);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(100)] // Quá 72 giờ giữ chỗ mà tác vụ chưa chuyển HetHan.
+    public void RejectOnLandlordRevoked_DaDuyet_TuChoiVaTraPhong(int hoursAfterApproval)
+    {
+        var request = Approved();
+
+        Assert.True(request.RejectOnLandlordRevoked("Chủ trọ không còn cho thuê.", ApprovedAt.AddHours(hoursAfterApproval)));
+        Assert.Equal(RentalRequestStatus.TuChoi, request.Status);
+    }
+
+    [Theory]
+    [InlineData(RentalRequestStatus.DaLapHopDong)]
+    [InlineData(RentalRequestStatus.TuChoi)]
+    [InlineData(RentalRequestStatus.DaHuy)]
+    [InlineData(RentalRequestStatus.HetHan)]
+    public void RejectOnLandlordRevoked_TrangThaiKhac_NemLoiVaGiuNguyen(RentalRequestStatus status)
+    {
+        var request = Approved();
+        request.Status = status;
+
+        Assert.Throws<InvalidOperationException>(
+            () => request.RejectOnLandlordRevoked("Chủ trọ không còn cho thuê.", ApprovedAt.AddHours(1)));
+        Assert.Equal(status, request.Status);
+    }
+
     [Fact]
     public void Withdraw_ChoDuyet_DaHuyKhongGiuPhong()
     {

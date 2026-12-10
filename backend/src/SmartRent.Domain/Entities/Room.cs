@@ -57,6 +57,22 @@ public class Room
     /// </summary>
     public bool CanChangeVisibility => !IsArchived && VisibilityStatus != RoomVisibilityStatus.DaAnBoiAdmin;
 
+    /// <summary>FR-167, FR-168: Admin ẩn được tin của phòng chưa lưu trữ và chưa bị Admin ẩn.</summary>
+    public bool CanBeHiddenByAdmin => !IsArchived && VisibilityStatus != RoomVisibilityStatus.DaAnBoiAdmin;
+
+    /// <summary>FR-167, FR-168: chuyển Đã ẩn bởi Admin; phòng rời kết quả tìm kiếm và Chủ trọ không tự bật lại được.</summary>
+    /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanBeHiddenByAdmin"/> sai — lỗi lập trình.</exception>
+    public void HideByAdmin()
+    {
+        if (!CanBeHiddenByAdmin)
+        {
+            throw new InvalidOperationException(
+                $"Phòng {Id} ở trạng thái {OccupancyStatus}, {VisibilityStatus}: không ẩn bởi Admin được.");
+        }
+
+        VisibilityStatus = RoomVisibilityStatus.DaAnBoiAdmin;
+    }
+
     /// <summary>
     /// FR-59: hoàn tất thanh lý thì phòng đang thuê chuyển Bảo trì — nếu cần dọn dẹp, sửa chữa — hoặc về thẳng Trống,
     /// theo lựa chọn của Chủ trọ.
