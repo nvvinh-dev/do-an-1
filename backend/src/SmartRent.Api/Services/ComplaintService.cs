@@ -345,22 +345,19 @@ public class ComplaintService
                     .FirstOrDefaultAsync(cancellationToken));
 
             case ComplaintTargetType.RoommateProfile:
-                if (asLandlord)
-                {
-                    return TargetCheck.Denied;
-                }
-
-                // FR-114, FR-118: hồ sơ của người khác mà người gọi đang xem được; hồ sơ của chính mình trả null.
-                var profile = await _roommateConnections.FindViewableProfileAsync(userId, targetId, cancellationToken);
-
-                return profile is null ? TargetCheck.Denied : TargetCheck.Allow(profile.TenantUserId);
+                return asLandlord
+                    ? TargetCheck.Denied
+                    : await ResolveRoommateProfileAsync(userId, targetId, cancellationToken);
 
             default:
                 return TargetCheck.Denied;
         }
     }
 
-    /// <summary>Người thuê: phòng đang hiển thị công khai (BR-05) hoặc phòng của hợp đồng mình đứng tên.</summary>
+    /// <summary>
+    /// Người thuê: phòng đang hiển thị công khai (BR-05), phòng của hợp đồng mình đứng tên, hoặc phòng mình từng gửi
+    /// yêu cầu thuê, bất kể trạng thái yêu cầu — để báo tin sai cả khi tin đã gỡ hay yêu cầu bị từ chối.
+    /// </summary>
     private async Task<TargetCheck> ResolveRoomForTenantAsync(long userId, long roomId, CancellationToken cancellationToken)
     {
         var rooms = _db.Rooms.Where(r => r.Id == roomId);
@@ -369,7 +366,8 @@ public class ComplaintService
             .Select(r => new
             {
                 r.Property.LandlordUserId,
-                HasOwnContract = _db.Contracts.Any(c => c.RoomId == r.Id && c.TenantUserId == userId)
+                HasDealt = _db.Contracts.Any(c => c.RoomId == r.Id && c.TenantUserId == userId)
+                           || _db.RentalRequests.Any(q => q.RoomId == r.Id && q.TenantUserId == userId)
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -378,21 +376,60 @@ public class ComplaintService
             return TargetCheck.Denied;
         }
 
-        var allowed = room.HasOwnContract || await rooms.WhereListed(_db.Users).AnyAsync(cancellationToken);
+        var allowed = room.HasDealt || await rooms.WhereListed(_db.Users).AnyAsync(cancellationToken);
 
         return allowed ? TargetCheck.Allow(room.LandlordUserId) : TargetCheck.Denied;
     }
 
-    /// <summary>Chủ trọ: phòng của mình đang DaAnBoiAdmin, để xin xem xét lại; không có người bị khiếu nại.</summary>
+    /// <summary>
+    /// Chủ trọ xin xem xét lại, không có người bị khiếu nại: phòng của mình đang DaAnBoiAdmin, hoặc phòng bất kỳ của
+    /// mình khi đang bị cấm đăng tin (FR-167).
+    /// </summary>
     private async Task<TargetCheck> ResolveOwnHiddenRoomAsync(long userId, long roomId, CancellationToken cancellationToken)
     {
         var allowed = await _db.Rooms.AnyAsync(
             r => r.Id == roomId
                  && r.Property.LandlordUserId == userId
-                 && r.VisibilityStatus == RoomVisibilityStatus.DaAnBoiAdmin,
+                 && (r.VisibilityStatus == RoomVisibilityStatus.DaAnBoiAdmin
+                     || _db.Users.Any(u => u.Id == userId && u.ListingSuspendedAt != null)),
             cancellationToken);
 
         return allowed ? TargetCheck.Allow(null) : TargetCheck.Denied;
+    }
+
+    /// <summary>
+    /// Hồ sơ ở ghép của người khác, còn tồn tại, và một trong ba: người gọi xem được theo FR-114; hai bên từng có lời
+    /// mời kết nối, bất kể trạng thái; người gọi đang chặn chủ hồ sơ. Hai điều kiện sau không xét việc bên nào đã chặn
+    /// bên nào, để chặn trước không làm mất đường báo cáo (FR-118).
+    /// </summary>
+    private async Task<TargetCheck> ResolveRoommateProfileAsync(
+        long userId,
+        long profileId,
+        CancellationToken cancellationToken)
+    {
+        var ownerUserId = await _db.RoommateProfiles
+            .Where(p => p.Id == profileId)
+            .Select(p => (long?)p.TenantUserId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (ownerUserId is null || ownerUserId == userId)
+        {
+            return TargetCheck.Denied;
+        }
+
+        var hasDealt = await _db.RoommateInvitations.AnyAsync(
+                           i => (i.SenderUserId == userId && i.RecipientUserId == ownerUserId)
+                                || (i.SenderUserId == ownerUserId && i.RecipientUserId == userId),
+                           cancellationToken)
+                       || await _db.RoommateBlocks.AnyAsync(
+                           b => b.BlockerUserId == userId && b.BlockedUserId == ownerUserId,
+                           cancellationToken);
+
+        var allowed = hasDealt
+                      || await _roommateConnections.FindViewableProfileAsync(userId, profileId, cancellationToken)
+                          is not null;
+
+        return allowed ? TargetCheck.Allow(ownerUserId) : TargetCheck.Denied;
     }
 
     /// <summary>Hợp đồng, hóa đơn, sự cố: người gọi là một bên của hợp đồng, người bị khiếu nại là bên còn lại.</summary>
