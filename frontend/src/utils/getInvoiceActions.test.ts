@@ -5,6 +5,7 @@ import { getLandlordInvoiceActions, getTenantInvoiceActions } from '@/utils/getI
 function report(id: number, status: PaymentReport['status']): PaymentReport {
   return {
     id,
+    source: 'BaoTay',
     reportedAmount: 1000000,
     proofImageUrl: 'https://storage.example/signed/minh-chung.jpg',
     reportedAt: '2026-11-10T03:00:00Z',
@@ -12,6 +13,7 @@ function report(id: number, status: PaymentReport['status']): PaymentReport {
     confirmedAmount: null,
     confirmedAt: null,
     rejectReason: null,
+    paymentCode: null,
   }
 }
 
