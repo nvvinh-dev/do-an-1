@@ -50,9 +50,12 @@ public class ComplaintAdminService
         _userAdmin = userAdmin;
     }
 
-    /// <summary>FR-161: mọi khiếu nại, lọc theo trạng thái, loại vi phạm, loại đối tượng; mới gửi trước.</summary>
+    /// <summary>
+    /// FR-161: mọi khiếu nại, lọc theo trạng thái (không có trạng thái nào là lấy hết), loại vi phạm, loại đối tượng; mới
+    /// gửi trước.
+    /// </summary>
     public async Task<PagedResponse<AdminComplaintListItemResponse>> ListAsync(
-        ComplaintStatus? status,
+        IReadOnlyCollection<ComplaintStatus> statuses,
         ComplaintCategory? category,
         ComplaintTargetType? targetType,
         int page,
@@ -61,9 +64,9 @@ public class ComplaintAdminService
     {
         var query = _db.Complaints.AsNoTracking();
 
-        if (status is not null)
+        if (statuses.Count > 0)
         {
-            query = query.Where(c => c.Status == status);
+            query = query.Where(c => statuses.Contains(c.Status));
         }
 
         if (category is not null)
