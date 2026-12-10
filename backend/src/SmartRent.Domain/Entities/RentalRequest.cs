@@ -128,6 +128,26 @@ public class RentalRequest
         ProcessedAt = now;
     }
 
+    /// <summary>
+    /// FR-168: Chủ trọ bị thu hồi vai trò thì yêu cầu Chờ duyệt và Đã duyệt của phòng chuyển Từ chối với lý do do hệ
+    /// thống sinh. Không xét hạn: yêu cầu đã quá 168 giờ hoặc 72 giờ mà tác vụ định kỳ chưa chuyển Hết hạn cũng bị từ chối.
+    /// </summary>
+    /// <returns><c>true</c> khi yêu cầu ở Đã duyệt: phòng đang giữ chỗ cho yêu cầu này phải trở lại Trống.</returns>
+    /// <exception cref="InvalidOperationException">Gọi khi yêu cầu không ở Chờ duyệt, Đã duyệt — lỗi lập trình.</exception>
+    public bool RejectOnLandlordRevoked(string reason, DateTimeOffset now)
+    {
+        EnsureAllowed(
+            Status is RentalRequestStatus.ChoDuyet or RentalRequestStatus.DaDuyet, nameof(RejectOnLandlordRevoked));
+
+        var wasApproved = Status == RentalRequestStatus.DaDuyet;
+
+        Status = RentalRequestStatus.TuChoi;
+        RejectReason = reason;
+        ProcessedAt = now;
+
+        return wasApproved;
+    }
+
     /// <summary>FR-27: người thuê rút yêu cầu — chuyển Đã hủy.</summary>
     /// <returns><c>true</c> khi yêu cầu đang giữ chỗ: phòng phải trở lại Trống và Chủ trọ nhận thông báo.</returns>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanWithdraw"/> sai — lỗi lập trình.</exception>

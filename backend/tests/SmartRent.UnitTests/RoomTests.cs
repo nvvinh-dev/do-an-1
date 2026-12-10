@@ -129,6 +129,35 @@ public class RoomTests
         Assert.Equal(expected, room.CanChangeVisibility);
     }
 
+    /// <summary>FR-167, FR-168: Admin ẩn được tin của mọi phòng chưa lưu trữ, chưa bị Admin ẩn.</summary>
+    [Theory]
+    [InlineData(RoomOccupancyStatus.Trong, RoomVisibilityStatus.DangHienThi)]
+    [InlineData(RoomOccupancyStatus.DangGiuCho, RoomVisibilityStatus.DangHienThi)]
+    [InlineData(RoomOccupancyStatus.BaoTri, RoomVisibilityStatus.DaAnBoiChuTro)]
+    public void HideByAdmin_ChuyenDaAnBoiAdminVaChuTroKhongBatLaiDuoc(
+        RoomOccupancyStatus occupancy, RoomVisibilityStatus visibility)
+    {
+        var room = new Room { OccupancyStatus = occupancy, VisibilityStatus = visibility };
+
+        room.HideByAdmin();
+
+        Assert.Equal(RoomVisibilityStatus.DaAnBoiAdmin, room.VisibilityStatus);
+        Assert.Equal(occupancy, room.OccupancyStatus);
+        Assert.False(room.CanChangeVisibility);
+    }
+
+    [Theory]
+    [InlineData(RoomOccupancyStatus.Trong, RoomVisibilityStatus.DaAnBoiAdmin)]
+    [InlineData(RoomOccupancyStatus.LuuTru, RoomVisibilityStatus.DangHienThi)]
+    public void HideByAdmin_DaAnHoacLuuTru_NemLoi(RoomOccupancyStatus occupancy, RoomVisibilityStatus visibility)
+    {
+        var room = new Room { OccupancyStatus = occupancy, VisibilityStatus = visibility };
+
+        Assert.False(room.CanBeHiddenByAdmin);
+        Assert.Throws<InvalidOperationException>(room.HideByAdmin);
+        Assert.Equal(visibility, room.VisibilityStatus);
+    }
+
     /// <summary>FR-20: phòng chỉ lưu trữ được khi đang Trống hoặc Bảo trì.</summary>
     [Theory]
     [InlineData(RoomOccupancyStatus.Trong, true)]
