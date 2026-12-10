@@ -10,7 +10,9 @@ public record AdminDashboardResponse(
     UserCountsResponse Users,
     int Properties,
     int Rooms,
-    int PendingLandlordApplications);
+    int PendingLandlordApplications,
+    int PendingComplaints,
+    int ReviewingComplaints);
 
 /// <summary>Số tài khoản, tính cả tài khoản đang bị khóa; mỗi tài khoản có đúng một vai trò.</summary>
 public record UserCountsResponse(int Total, int Admins, int Landlords, int Tenants);

@@ -25,7 +25,7 @@ public class DashboardService
         _invoiceService = invoiceService;
     }
 
-    /// <summary>FR-65: số tài khoản theo vai trò, khu trọ, phòng và hồ sơ Chủ trọ chờ duyệt của toàn hệ thống.</summary>
+    /// <summary>FR-65: số tài khoản theo vai trò, khu trọ, phòng, hồ sơ Chủ trọ chờ duyệt và khiếu nại cần xử lý của hệ thống.</summary>
     public async Task<AdminDashboardResponse> GetAdminAsync(CancellationToken cancellationToken = default)
     {
         // Tính cả tài khoản bị khóa: dashboard đếm tài khoản, không đếm tài khoản đang hoạt động.
@@ -56,7 +56,17 @@ public class DashboardService
             .AsNoTracking()
             .CountAsync(a => a.Status == LandlordApplicationStatus.ChoDuyet, cancellationToken);
 
-        return new AdminDashboardResponse(users, properties, rooms, pendingApplications);
+        // Khiếu nại ChoBoSung đang chờ người gửi nên không tính vào việc của Admin.
+        var pendingComplaints = await _db.Complaints
+            .AsNoTracking()
+            .CountAsync(c => c.Status == ComplaintStatus.ChoXuLy, cancellationToken);
+
+        var reviewingComplaints = await _db.Complaints
+            .AsNoTracking()
+            .CountAsync(c => c.Status == ComplaintStatus.DangXemXet, cancellationToken);
+
+        return new AdminDashboardResponse(
+            users, properties, rooms, pendingApplications, pendingComplaints, reviewingComplaints);
     }
 
     /// <summary>FR-66, FR-67: số phòng, hóa đơn chưa thu, doanh thu 6 tháng và việc cần xử lý của Chủ trọ.</summary>
