@@ -232,26 +232,29 @@ public class ComplaintAdminService
     }
 
     /// <summary>
-    /// FR-164, BR-24: nội dung bản ghi liên kết, chỉ khi khiếu nại đang xem xét hoặc chờ bổ sung. Nhật ký lưu trước khi
-    /// trả dữ liệu: không ghi được nhật ký thì không đọc được.
+    /// FR-164, BR-24: nội dung bản ghi liên kết, chỉ khi khiếu nại đang xem xét hoặc chờ bổ sung còn trong hạn. Nhật ký
+    /// lưu trước khi trả dữ liệu: không ghi được nhật ký thì không đọc được.
     /// </summary>
     public async Task<ServiceResult<ComplaintTargetResponse>> GetTargetAsync(
         long adminUserId,
         long id,
         CancellationToken cancellationToken = default)
     {
-        var complaint = await _db.Complaints.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        var complaint = await _db.Complaints
+            .AsNoTracking()
+            .Include(c => c.Supplements)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
         if (complaint is null)
         {
             return ServiceResult<ComplaintTargetResponse>.Fail(StatusCodes.Status404NotFound, NotFoundMessage);
         }
 
-        if (!complaint.CanViewTarget)
+        if (!complaint.CanViewTarget(DateTimeOffset.UtcNow))
         {
             return ServiceResult<ComplaintTargetResponse>.Fail(
                 StatusCodes.Status409Conflict,
-                "Chỉ đọc được dữ liệu liên kết khi khiếu nại đang xem xét hoặc chờ bổ sung.");
+                "Chỉ đọc được dữ liệu liên kết khi khiếu nại đang xem xét hoặc chờ bổ sung còn trong hạn.");
         }
 
         var target = await _targets.BuildAsync(complaint, cancellationToken);
