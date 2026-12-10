@@ -1,4 +1,4 @@
-import { Building2, DoorClosed, FileUser, History, ShieldCheck, UsersRound, type LucideIcon } from 'lucide-react'
+import { Building2, DoorClosed, FileUser, History, ShieldAlert, ShieldCheck, UsersRound, type LucideIcon } from 'lucide-react'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import PageHeader from '@/components/PageHeader'
 import PendingActionList, { type PendingActionItem } from '@/components/PendingActionList'
@@ -15,10 +15,13 @@ import { getUserRoleLabel } from '@/utils/userRoleLabels'
 
 // Bộ lọc nằm trên query của URL để AD2 mở đúng danh sách chờ duyệt (docs/frontend-screens.md mục 8.4).
 const PENDING_APPLICATIONS_PATH = '/admin/landlord-applications?status=ChoDuyet'
+const PENDING_COMPLAINTS_PATH = '/admin/complaints?status=ChoXuLy'
+const REVIEWING_COMPLAINTS_PATH = '/admin/complaints?status=DangXemXet'
 
 /** Lối tắt tới các màn đã có của Admin (docs/frontend-screens.md mục 7, AD1). */
 const QUICK_ACTIONS: QuickAction[] = [
   { label: 'Duyệt hồ sơ Chủ trọ', to: PENDING_APPLICATIONS_PATH, icon: FileUser },
+  { label: 'Xử lý khiếu nại', to: '/admin/complaints', icon: ShieldAlert },
   { label: 'Quản lý tài khoản', to: '/admin/users', icon: UsersRound },
   { label: 'Tra cứu nhật ký', to: '/admin/audit-logs', icon: History },
 ]
@@ -32,13 +35,14 @@ const ROLE_ROWS: { role: UserRole; key: 'landlords' | 'tenants' | 'admins'; icon
 
 /**
  * AD1 — Tổng quan của Admin (docs/frontend-screens.md mục 7; bố cục ở docs/design-system.md mục 5): lời
- * chào, bốn chỉ số, hồ sơ Chủ trọ chờ duyệt, số tài khoản theo vai trò và thao tác nhanh. Mọi số do
- * server tính (docs/api-design.md mục 12).
+ * chào, bốn chỉ số, việc cần xử lý (hồ sơ Chủ trọ chờ duyệt, khiếu nại), số tài khoản theo vai trò và
+ * thao tác nhanh. Mọi số do server tính (docs/api-design.md mục 12).
  */
 export default function AdminDashboardPage() {
   const dashboardQuery = useAdminDashboard()
   const { data: user } = useCurrentUser()
-  const pending = dashboardQuery.data?.pendingLandlordApplications
+  const dashboard = dashboardQuery.data
+  const pending = dashboard && dashboard.pendingLandlordApplications + dashboard.pendingComplaints + dashboard.reviewingComplaints
 
   return (
     <section className="flex flex-col gap-6">
@@ -47,10 +51,10 @@ export default function AdminDashboardPage() {
         title={user ? `Chào ${user.fullName}` : 'Tổng quan'}
         description={
           pending === undefined
-            ? 'Hồ sơ Chủ trọ chờ duyệt, tài khoản, khu trọ và phòng trên hệ thống.'
+            ? 'Hồ sơ Chủ trọ, khiếu nại, tài khoản, khu trọ và phòng trên hệ thống.'
             : pending === 0
-              ? 'Không có hồ sơ Chủ trọ nào đang chờ bạn duyệt.'
-              : `Có ${pending} hồ sơ Chủ trọ đang chờ bạn duyệt.`
+              ? 'Hôm nay không có việc nào cần bạn xử lý.'
+              : `Hôm nay có ${pending} việc cần bạn xử lý.`
         }
       />
 
@@ -72,7 +76,7 @@ export default function AdminDashboardPage() {
 }
 
 function DashboardContent({ dashboard }: { dashboard: AdminDashboard }) {
-  const { users, properties, rooms, pendingLandlordApplications } = dashboard
+  const { users, properties, rooms, pendingLandlordApplications, pendingComplaints, reviewingComplaints } = dashboard
   const pendingItems: PendingActionItem[] = [
     {
       to: PENDING_APPLICATIONS_PATH,
@@ -80,6 +84,20 @@ function DashboardContent({ dashboard }: { dashboard: AdminDashboard }) {
       title: 'Hồ sơ Chủ trọ chờ duyệt',
       hint: 'Gọi điện xác minh số điện thoại trước khi duyệt',
       verb: 'Duyệt',
+    },
+    {
+      to: PENDING_COMPLAINTS_PATH,
+      count: pendingComplaints,
+      title: 'Khiếu nại chờ tiếp nhận',
+      hint: 'Tiếp nhận để bắt đầu xem xét',
+      verb: 'Tiếp nhận',
+    },
+    {
+      to: REVIEWING_COMPLAINTS_PATH,
+      count: reviewingComplaints,
+      title: 'Khiếu nại đang xem xét',
+      hint: 'Kết luận, hoặc yêu cầu người gửi bổ sung',
+      verb: 'Xử lý',
     },
   ]
 

@@ -93,6 +93,15 @@ const STATUS_DISPLAYS = {
     TuChoi: danger('Từ chối'),
     DaHuy: neutral('Đã hủy'),
   },
+  // Khiếu nại (Phase 2).
+  complaint: {
+    ChoXuLy: pending('Chờ xử lý'),
+    DangXemXet: info('Đang xem xét'),
+    ChoBoSung: pending('Chờ bổ sung'),
+    DaXuLy: success('Đã xử lý'),
+    BacBo: danger('Bác bỏ'),
+    DaDong: neutral('Đã đóng'),
+  },
   // Lời mời ở ghép (Phase 2).
   roommateInvitation: {
     ChoPhanHoi: pending('Chờ phản hồi'),

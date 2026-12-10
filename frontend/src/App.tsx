@@ -191,6 +191,8 @@ const routes: RouteObject[] = [
               { index: true, lazy: lazyRoute(() => import('@/pages/admin/AdminDashboardPage')) },
               { path: 'landlord-applications', lazy: lazyRoute(() => import('@/pages/admin/LandlordApplicationListPage')) },
               { path: 'landlord-applications/:id', lazy: lazyRoute(() => import('@/pages/admin/LandlordApplicationReviewPage')) },
+              { path: 'complaints', lazy: lazyRoute(() => import('@/pages/admin/AdminComplaintListPage')) },
+              { path: 'complaints/:id', lazy: lazyRoute(() => import('@/pages/admin/AdminComplaintDetailPage')) },
               { path: 'users', lazy: lazyRoute(() => import('@/pages/admin/UserListPage')) },
               { path: 'audit-logs', lazy: lazyRoute(() => import('@/pages/admin/AuditLogPage')) },
               { path: '*', element: <NotFoundPage /> },

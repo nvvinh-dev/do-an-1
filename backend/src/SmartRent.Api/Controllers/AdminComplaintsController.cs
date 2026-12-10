@@ -23,10 +23,10 @@ public class AdminComplaintsController : ControllerBase
         _service = service;
     }
 
-    /// <summary>Mọi khiếu nại, mới gửi trước.</summary>
+    /// <summary>Mọi khiếu nại, mới gửi trước; <c>status</c> lặp lại được để lấy nhiều trạng thái.</summary>
     [HttpGet]
     public async Task<IActionResult> List(
-        [FromQuery] ComplaintStatus? status,
+        [FromQuery] ComplaintStatus[]? status,
         [FromQuery] ComplaintCategory? category,
         [FromQuery] ComplaintTargetType? targetType,
         [FromQuery] int page = 1,
@@ -34,7 +34,7 @@ public class AdminComplaintsController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var result = await _service.ListAsync(
-            status,
+            status ?? [],
             category,
             targetType,
             Math.Clamp(page, 1, MaxPage),

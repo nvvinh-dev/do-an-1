@@ -20,6 +20,13 @@ const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   HoanTatThanhLy: 'Hoàn tất thanh lý',
   GhiNhanThanhToanQuaCong: 'Ghi nhận thanh toán qua cổng',
   GhiNhanCocQuaCong: 'Ghi nhận cọc qua cổng',
+  CanhCaoTaiKhoan: 'Cảnh cáo tài khoản',
+  AnTinDang: 'Ẩn tin đăng',
+  GoAnTinDang: 'Gỡ ẩn tin đăng',
+  CamDangTin: 'Cấm đăng tin',
+  GoCamDangTin: 'Gỡ cấm đăng tin',
+  ThuHoiVaiTroChuTro: 'Thu hồi vai trò Chủ trọ',
+  XemDuLieuKhieuNai: 'Xem dữ liệu khiếu nại',
 }
 
 const AUDIT_ENTITY_TYPE_LABELS: Record<AuditEntityType, string> = {
@@ -28,9 +35,12 @@ const AUDIT_ENTITY_TYPE_LABELS: Record<AuditEntityType, string> = {
   Room: 'Phòng',
   Contract: 'Hợp đồng',
   Invoice: 'Hóa đơn',
+  MaintenanceRequest: 'Sự cố',
+  RoommateProfile: 'Hồ sơ ở ghép',
+  Complaint: 'Khiếu nại',
 }
 
-/** Nhãn của mã thao tác; mã lạ (mã Phase 2, frontend chưa cập nhật) hiện nguyên mã. */
+/** Nhãn của mã thao tác; mã lạ (frontend chưa cập nhật) hiện nguyên mã. */
 export function getAuditActionLabel(action: string): string {
   const labels: Record<string, string> = AUDIT_ACTION_LABELS
   return Object.hasOwn(labels, action) ? labels[action] : action
