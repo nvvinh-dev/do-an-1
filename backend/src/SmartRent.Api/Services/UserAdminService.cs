@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartRent.Api.Contracts;
+using SmartRent.Domain.Entities;
 using SmartRent.Domain.Enums;
 using SmartRent.Infrastructure.Identity;
 using SmartRent.Infrastructure.Persistence;
@@ -93,6 +94,26 @@ public class UserAdminService
         return new PagedResponse<UserListItemResponse>(
             items, page, pageSize, total, (int)Math.Ceiling(total / (double)pageSize));
     }
+
+    /// <summary>
+    /// FR-168: Chủ trọ còn hợp đồng chưa kết thúc, hóa đơn chưa thu hoặc khoản cọc cần hoàn (hợp đồng hủy sau khi đã
+    /// nhận cọc, hóa đơn thanh lý chờ hoàn cọc) — còn một trong các khoản này thì không thu hồi được vai trò Chủ trọ.
+    /// </summary>
+    public async Task<bool> HasOpenLandlordObligationsAsync(
+        long landlordUserId,
+        CancellationToken cancellationToken = default)
+        => await _db.Contracts.AnyAsync(
+               c => c.Room.Property.LandlordUserId == landlordUserId
+                    && ((c.Status != ContractStatus.DaThanhLy && c.Status != ContractStatus.DaHuy)
+                        || (c.Status == ContractStatus.DaHuy
+                            && c.DepositReceivedAt != null
+                            && c.DepositRefundedAt == null)),
+               cancellationToken)
+           || await _db.Invoices.AnyAsync(
+               i => i.Contract.Room.Property.LandlordUserId == landlordUserId
+                    && (Invoice.OutstandingStatuses.Contains(i.Status)
+                        || i.Status == InvoiceStatus.ChoHoanCoc),
+               cancellationToken);
 
     public async Task<ServiceResult> LockAsync(
         long adminUserId,

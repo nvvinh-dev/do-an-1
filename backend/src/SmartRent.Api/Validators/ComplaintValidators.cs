@@ -46,3 +46,25 @@ public class SupplementComplaintRequestValidator : AbstractValidator<SupplementC
         RuleForEach(x => x.ImagePaths).NotEmpty();
     }
 }
+
+public class RequestComplaintInfoRequestValidator : AbstractValidator<RequestComplaintInfoRequest>
+{
+    public RequestComplaintInfoRequestValidator()
+    {
+        RuleFor(x => x.Note)
+            .NotEmpty()
+            .Must(n => n is null || n.Trim().Length <= 1000)
+            .WithMessage("Nội dung yêu cầu bổ sung tối đa 1000 ký tự.");
+    }
+}
+
+public class RejectComplaintRequestValidator : AbstractValidator<RejectComplaintRequest>
+{
+    public RejectComplaintRequestValidator()
+    {
+        RuleFor(x => x.Reason)
+            .NotEmpty()
+            .Must(r => r is null || r.Trim().Length <= 500)
+            .WithMessage("Lý do bác bỏ tối đa 500 ký tự.");
+    }
+}

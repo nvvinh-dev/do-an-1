@@ -60,3 +60,85 @@ public record ComplaintDetailResponse(
     IReadOnlyList<ComplaintResolutionAction>? ResolutionActions,
     DateTimeOffset? ResolvedAt,
     DateTimeOffset? ClosedAt);
+
+/// <summary>Người dùng trong khiếu nại, chỉ để hiển thị tên: hai bên ở danh sách, Admin ở chi tiết.</summary>
+public record ComplaintUserResponse(long Id, string FullName);
+
+/// <summary>Dòng trong danh sách khiếu nại của Admin. <see cref="Accused"/> null khi không có người bị khiếu nại.</summary>
+public record AdminComplaintListItemResponse(
+    long Id,
+    ComplaintCategory Category,
+    ComplaintTargetType TargetType,
+    long TargetId,
+    string TargetLabel,
+    ComplaintStatus Status,
+    DateTimeOffset CreatedAt,
+    ComplaintUserResponse Complainant,
+    ComplaintUserResponse? Accused);
+
+/// <summary>
+/// Người gửi khiếu nại. <see cref="IsListingSuspended"/> chỉ có khi là Chủ trọ: đang bị cấm đăng tin (FR-167).
+/// </summary>
+public record ComplainantResponse(
+    long Id,
+    string FullName,
+    string Email,
+    string Role,
+    bool IsLocked,
+    bool? IsListingSuspended);
+
+/// <summary>
+/// Người bị khiếu nại. <see cref="IsListingSuspended"/> và <see cref="HasOpenObligations"/> chỉ có khi là Chủ trọ;
+/// <see cref="HasOpenObligations"/> true thì Thu hồi vai trò sẽ bị từ chối (FR-168).
+/// </summary>
+public record AccusedResponse(
+    long Id,
+    string FullName,
+    string Email,
+    string Role,
+    bool IsLocked,
+    bool? IsListingSuspended,
+    bool? HasOpenObligations);
+
+/// <summary>Như <see cref="ComplaintSupplementResponse"/>, thêm Admin đã yêu cầu.</summary>
+public record AdminComplaintSupplementResponse(
+    long Id,
+    string RequestNote,
+    DateTimeOffset RequestedAt,
+    ComplaintUserResponse RequestedBy,
+    string? ResponseText,
+    DateTimeOffset? RespondedAt,
+    IReadOnlyList<ComplaintImageResponse> Images);
+
+/// <summary>
+/// Chi tiết khiếu nại cho Admin: như <see cref="ComplaintDetailResponse"/>, thêm hai bên, Admin đã thao tác và trạng
+/// thái hiển thị của phòng liên kết. Không có nội dung bản ghi liên kết (BR-24).
+/// </summary>
+public record AdminComplaintDetailResponse(
+    long Id,
+    ComplaintCategory Category,
+    string Description,
+    ComplaintStatus Status,
+    ComplaintTargetType TargetType,
+    long TargetId,
+    string TargetLabel,
+    RoomVisibilityStatus? TargetRoomVisibilityStatus,
+    ComplainantResponse Complainant,
+    AccusedResponse? Accused,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? AcceptedAt,
+    ComplaintUserResponse? AcceptedBy,
+    IReadOnlyList<ComplaintImageResponse> Images,
+    IReadOnlyList<AdminComplaintSupplementResponse> Supplements,
+    DateTimeOffset? SupplementDeadline,
+    string? ResolutionNote,
+    IReadOnlyList<ComplaintResolutionAction>? ResolutionActions,
+    DateTimeOffset? ResolvedAt,
+    ComplaintUserResponse? ResolvedBy,
+    DateTimeOffset? ClosedAt);
+
+/// <summary>Admin yêu cầu người gửi bổ sung thông tin.</summary>
+public record RequestComplaintInfoRequest(string Note);
+
+/// <summary>Admin bác bỏ khiếu nại.</summary>
+public record RejectComplaintRequest(string Reason);
