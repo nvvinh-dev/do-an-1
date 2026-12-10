@@ -75,7 +75,9 @@ export default function TenantInvoiceDetailPage() {
           {invoiceQuery.isRefetchError && (
             <ApiErrorAlert error={invoiceQuery.error} onRetry={() => void invoiceQuery.refetch()} />
           )}
-          <InvoiceDetailContent invoice={invoiceQuery.data} />
+          {/* `key` theo hóa đơn: sang hóa đơn khác đã có trong cache (liên kết "Hóa đơn gốc") thì dựng lại, không mang
+              lỗi `409` của nút thanh toán qua cổng hay hộp thoại đang mở từ hóa đơn trước sang. */}
+          <InvoiceDetailContent key={invoiceQuery.data.id} invoice={invoiceQuery.data} />
         </>
       )}
     </section>
