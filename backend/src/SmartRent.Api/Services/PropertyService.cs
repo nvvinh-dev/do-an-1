@@ -905,9 +905,8 @@ public class PropertyService
     //
     // Dùng cho biện pháp của POST /admin/complaints/{id}/resolve (api-design mục 19). Các hàm chỉ sửa DbContext, không
     // lưu và không mở transaction: bên gọi mở transaction trước, rồi lưu một lần cùng các biện pháp khác — một biện
-    // pháp bị từ chối thì không có gì thay đổi. Hàm tự khóa dòng nó đọc; lần xử lý có biện pháp khóa khu trọ (Ẩn mọi
-    // tin, Gỡ ẩn mọi tin, Thu hồi vai trò) thì bên gọi khóa khu trọ và phòng của Chủ trọ
-    // (LockPropertiesAndRoomsOfLandlordAsync) trước mọi biện pháp, để giữ thứ tự khu trọ rồi phòng của PropertyRowLocks.
+    // pháp bị từ chối thì không có gì thay đổi. Hàm tự khóa dòng nó đọc; bên gọi khóa khu trọ và phòng của Chủ
+    // trọ (LockPropertiesAndRoomsOfLandlordAsync) trước mọi biện pháp, để giữ thứ tự khu trọ rồi phòng của PropertyRowLocks.
     // Không đổi yêu cầu thuê Đã duyệt và hợp đồng của phòng bị ẩn (FR-167).
 
     /// <summary>

@@ -31,6 +31,7 @@ public class ComplaintAdminService
     private readonly ComplaintTargetBuilder _targets;
     private readonly AuditLogger _auditLogger;
     private readonly UserAdminService _userAdmin;
+    private readonly PropertyService _properties;
 
     public ComplaintAdminService(
         AppDbContext db,
@@ -39,7 +40,8 @@ public class ComplaintAdminService
         ComplaintTargetLabelBuilder labels,
         ComplaintTargetBuilder targets,
         AuditLogger auditLogger,
-        UserAdminService userAdmin)
+        UserAdminService userAdmin,
+        PropertyService properties)
     {
         _db = db;
         _notifier = notifier;
@@ -48,6 +50,7 @@ public class ComplaintAdminService
         _targets = targets;
         _auditLogger = auditLogger;
         _userAdmin = userAdmin;
+        _properties = properties;
     }
 
     /// <summary>
@@ -425,6 +428,15 @@ public class ComplaintAdminService
                 "Chỉ chọn được một trong ba biện pháp Ẩn tin, Gỡ ẩn tin, Gỡ ẩn mọi tin.");
         }
 
+        // Khóa khu trọ rồi phòng một lần trước mọi biện pháp: Ẩn tin chỉ khóa phòng, nên chạy trước Thu hồi vai trò thì
+        // thành khóa phòng rồi mới tới khu trọ, có thể chờ vòng tròn với Chủ trọ đang lưu trữ khu trọ (PropertyRowLocks).
+        // Khiếu nại không có người bị khiếu nại là của Chủ trọ với phòng của mình (FR-157).
+        if (Complaint.TouchesRooms(actions))
+        {
+            await _db.LockPropertiesAndRoomsOfLandlordAsync(
+                complaint.AccusedUserId ?? complaint.ComplainantUserId, cancellationToken);
+        }
+
         var trimmedNote = note.Trim();
 
         // Theo thứ tự khai báo của enum, để kết quả không phụ thuộc thứ tự Admin chọn: thu hồi vai trò chạy sau cùng, khi
@@ -489,6 +501,22 @@ public class ComplaintAdminService
                     newValue: new { ComplaintId = complaint.Id, Note = note });
                 return ServiceResult.Ok();
 
+            case ComplaintResolutionAction.AnTin:
+                return await _properties.ApplyAdminHideRoomAsync(
+                    adminUserId, complaint.TargetId, complaint.Id, cancellationToken);
+
+            case ComplaintResolutionAction.GoAnTin:
+                return await _properties.ApplyAdminUnhideRoomAsync(
+                    adminUserId, complaint.TargetId, complaint.Id, cancellationToken);
+
+            case ComplaintResolutionAction.AnMoiTin:
+                return await ApplyListingSuspensionAsync(
+                    adminUserId, complaint.AccusedUserId!.Value, complaint.Id, cancellationToken);
+
+            case ComplaintResolutionAction.GoAnMoiTin:
+                return await ApplyListingUnsuspensionAsync(
+                    adminUserId, complaint.ComplainantUserId, complaint.Id, cancellationToken);
+
             case ComplaintResolutionAction.KhoaTaiKhoan:
                 return await _userAdmin.ApplyLockAsync(
                     adminUserId, complaint.AccusedUserId!.Value, note, complaint.Id, cancellationToken);
@@ -498,10 +526,66 @@ public class ComplaintAdminService
                     adminUserId, complaint.AccusedUserId!.Value, complaint.Id, cancellationToken);
 
             default:
-                // Bốn biện pháp về tin đăng (ẩn, gỡ ẩn) chưa nối vào đây.
-                return ServiceResult.Fail(
-                    StatusCodes.Status501NotImplemented, $"Biện pháp “{ActionLabel(action)}” chưa được hỗ trợ.");
+                throw new ArgumentOutOfRangeException(nameof(action), action, "Biện pháp chưa khai báo.");
         }
+    }
+
+    /// <summary>
+    /// FR-167, Ẩn mọi tin: cấm Chủ trọ đăng tin và ẩn mọi phòng; đang bị cấm trả 409. Đọc lệnh cấm sau khi
+    /// <see cref="ResolveAsync"/> đã khóa khu trọ, nên hai khiếu nại cùng ẩn mọi tin thì chỉ một lần thành công.
+    /// </summary>
+    private async Task<ServiceResult> ApplyListingSuspensionAsync(
+        long adminUserId,
+        long landlordUserId,
+        long complaintId,
+        CancellationToken cancellationToken)
+    {
+        var landlord = await _db.Users.FirstAsync(u => u.Id == landlordUserId, cancellationToken);
+
+        if (landlord.ListingSuspendedAt is not null)
+        {
+            return ServiceResult.Fail(StatusCodes.Status409Conflict, "Chủ trọ đang bị cấm đăng tin.");
+        }
+
+        landlord.ListingSuspendedAt = DateTimeOffset.UtcNow;
+
+        _auditLogger.Write(
+            adminUserId,
+            "CamDangTin",
+            nameof(AppUser),
+            landlordUserId,
+            newValue: new { ComplaintId = complaintId, landlord.ListingSuspendedAt });
+
+        await _properties.ApplyAdminHideAllRoomsAsync(adminUserId, landlordUserId, complaintId, cancellationToken);
+
+        return ServiceResult.Ok();
+    }
+
+    /// <summary>FR-167, Gỡ ẩn mọi tin: bỏ lệnh cấm đăng tin và gỡ ẩn mọi phòng; không bị cấm vẫn nhận.</summary>
+    private async Task<ServiceResult> ApplyListingUnsuspensionAsync(
+        long adminUserId,
+        long landlordUserId,
+        long complaintId,
+        CancellationToken cancellationToken)
+    {
+        var landlord = await _db.Users.FirstAsync(u => u.Id == landlordUserId, cancellationToken);
+
+        if (landlord.ListingSuspendedAt is { } listingSuspendedAt)
+        {
+            landlord.ListingSuspendedAt = null;
+
+            _auditLogger.Write(
+                adminUserId,
+                "GoCamDangTin",
+                nameof(AppUser),
+                landlordUserId,
+                new { ListingSuspendedAt = listingSuspendedAt },
+                new { ComplaintId = complaintId });
+        }
+
+        await _properties.ApplyAdminUnhideAllRoomsAsync(adminUserId, landlordUserId, complaintId, cancellationToken);
+
+        return ServiceResult.Ok();
     }
 
     private static string ActionLabel(ComplaintResolutionAction action) => action switch

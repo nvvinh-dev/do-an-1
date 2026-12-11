@@ -47,7 +47,7 @@ public static class PropertyRowLocks
             $"SELECT 1 FROM rooms WHERE property_id = {propertyId} ORDER BY id FOR UPDATE",
             cancellationToken);
 
-    /// <summary>Mọi khu trọ rồi mọi phòng của một Chủ trọ, theo id (thu hồi vai trò Chủ trọ).</summary>
+    /// <summary>Mọi khu trọ rồi mọi phòng của một Chủ trọ, theo id (Admin ẩn, gỡ ẩn tin hoặc thu hồi vai trò Chủ trọ).</summary>
     public static async Task LockPropertiesAndRoomsOfLandlordAsync(
         this AppDbContext db,
         long landlordUserId,

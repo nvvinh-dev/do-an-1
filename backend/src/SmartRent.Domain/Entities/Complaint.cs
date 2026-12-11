@@ -234,6 +234,12 @@ public class Complaint
             or ComplaintResolutionAction.GoAnTin
             or ComplaintResolutionAction.GoAnMoiTin) > 1;
 
+    /// <summary>
+    /// Biện pháp đụng tới phòng của Chủ trọ: ẩn, gỡ ẩn tin, và thu hồi vai trò vì mọi phòng bị ẩn theo (FR-167, FR-168).
+    /// </summary>
+    public static bool TouchesRooms(IEnumerable<ComplaintResolutionAction> actions)
+        => actions.Any(a => a is not (ComplaintResolutionAction.CanhCao or ComplaintResolutionAction.KhoaTaiKhoan));
+
     /// <summary>ChoBoSung quá 168 giờ → DaDong; lần yêu cầu đang chờ giữ nguyên, không có phần bổ sung.</summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="ShouldAutoClose"/> sai — lỗi lập trình.</exception>
     public void AutoClose(DateTimeOffset now)

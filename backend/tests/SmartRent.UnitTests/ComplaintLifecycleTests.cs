@@ -267,6 +267,17 @@ public class ComplaintLifecycleTests
         Assert.Equal(conflicting, Complaint.HasConflictingActions([second, first]));
     }
 
+    [Theory]
+    [InlineData(ComplaintResolutionAction.CanhCao, false)]
+    [InlineData(ComplaintResolutionAction.KhoaTaiKhoan, false)]
+    [InlineData(ComplaintResolutionAction.AnTin, true)]
+    [InlineData(ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.AnMoiTin, true)]
+    [InlineData(ComplaintResolutionAction.GoAnMoiTin, true)]
+    [InlineData(ComplaintResolutionAction.ThuHoiVaiTroChuTro, true)]
+    public void TouchesRooms_TheoTungBienPhap(ComplaintResolutionAction action, bool touches)
+        => Assert.Equal(touches, Complaint.TouchesRooms([action]));
+
     public static TheoryData<ComplaintStatus> AllStatuses => new(Enum.GetValues<ComplaintStatus>());
 
     /// <summary>Mỗi thao tác chỉ chạy đúng trạng thái nguồn ở database-design mục 12.1; ngoài ra là 409.</summary>
