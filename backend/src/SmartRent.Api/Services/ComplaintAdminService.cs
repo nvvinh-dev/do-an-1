@@ -431,10 +431,20 @@ public class ComplaintAdminService
         // Khóa khu trọ rồi phòng một lần trước mọi biện pháp: Ẩn tin chỉ khóa phòng, nên chạy trước Thu hồi vai trò thì
         // thành khóa phòng rồi mới tới khu trọ, có thể chờ vòng tròn với Chủ trọ đang lưu trữ khu trọ (PropertyRowLocks).
         // Khiếu nại không có người bị khiếu nại là của Chủ trọ với phòng của mình (FR-157).
+        var roomLandlordId = complaint.AccusedUserId ?? complaint.ComplainantUserId;
+
         if (Complaint.TouchesRooms(actions))
         {
-            await _db.LockPropertiesAndRoomsOfLandlordAsync(
-                complaint.AccusedUserId ?? complaint.ComplainantUserId, cancellationToken);
+            await _db.LockPropertiesAndRoomsOfLandlordAsync(roomLandlordId, cancellationToken);
+        }
+
+        // Đọc vai trò sau khi giữ khóa: lượt thu hồi vai trò chạy song song thì xong hẳn rồi mới đọc tới đây (FR-168).
+        if (Complaint.UnhidesRooms(actions)
+            && !(await LoadUsersAsync([roomLandlordId], cancellationToken))[roomLandlordId].IsLandlord)
+        {
+            return ServiceResult.Fail(
+                StatusCodes.Status422UnprocessableEntity,
+                "Chủ trọ của phòng đã bị thu hồi vai trò, không gỡ ẩn tin được.");
         }
 
         var trimmedNote = note.Trim();

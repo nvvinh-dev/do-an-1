@@ -278,6 +278,18 @@ public class ComplaintLifecycleTests
     public void TouchesRooms_TheoTungBienPhap(ComplaintResolutionAction action, bool touches)
         => Assert.Equal(touches, Complaint.TouchesRooms([action]));
 
+    /// <summary>FR-168: Chủ trọ đã bị thu hồi vai trò thì không gỡ ẩn tin được, các biện pháp khác không xét điều này.</summary>
+    [Theory]
+    [InlineData(ComplaintResolutionAction.CanhCao, false)]
+    [InlineData(ComplaintResolutionAction.KhoaTaiKhoan, false)]
+    [InlineData(ComplaintResolutionAction.AnTin, false)]
+    [InlineData(ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.AnMoiTin, false)]
+    [InlineData(ComplaintResolutionAction.GoAnMoiTin, true)]
+    [InlineData(ComplaintResolutionAction.ThuHoiVaiTroChuTro, false)]
+    public void UnhidesRooms_TheoTungBienPhap(ComplaintResolutionAction action, bool unhides)
+        => Assert.Equal(unhides, Complaint.UnhidesRooms([ComplaintResolutionAction.CanhCao, action]));
+
     public static TheoryData<ComplaintStatus> AllStatuses => new(Enum.GetValues<ComplaintStatus>());
 
     /// <summary>Mỗi thao tác chỉ chạy đúng trạng thái nguồn ở database-design mục 12.1; ngoài ra là 409.</summary>

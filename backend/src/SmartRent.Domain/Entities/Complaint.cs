@@ -240,6 +240,10 @@ public class Complaint
     public static bool TouchesRooms(IEnumerable<ComplaintResolutionAction> actions)
         => actions.Any(a => a is not (ComplaintResolutionAction.CanhCao or ComplaintResolutionAction.KhoaTaiKhoan));
 
+    /// <summary>Biện pháp gỡ ẩn tin: chỉ áp dụng khi Chủ trọ của phòng còn vai trò Chủ trọ (FR-168).</summary>
+    public static bool UnhidesRooms(IEnumerable<ComplaintResolutionAction> actions)
+        => actions.Any(a => a is ComplaintResolutionAction.GoAnTin or ComplaintResolutionAction.GoAnMoiTin);
+
     /// <summary>ChoBoSung quá 168 giờ → DaDong; lần yêu cầu đang chờ giữ nguyên, không có phần bổ sung.</summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="ShouldAutoClose"/> sai — lỗi lập trình.</exception>
     public void AutoClose(DateTimeOffset now)
