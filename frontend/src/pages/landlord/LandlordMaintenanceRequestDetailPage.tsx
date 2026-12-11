@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import CountdownText from '@/components/CountdownText'
 import DetailCard from '@/components/DetailCard'
@@ -37,6 +38,7 @@ import type {
   MaintenanceRequestDetail,
   RejectMaintenanceRequestRequest,
 } from '@/types/maintenanceRequestTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 import { formatDate } from '@/utils/formatDate'
 import { formatDateTime } from '@/utils/formatDateTime'
 import { getLandlordMaintenanceActions } from '@/utils/getLandlordMaintenanceActions'
@@ -173,6 +175,16 @@ function MaintenanceRequestDetailContent({ maintenanceRequest }: { maintenanceRe
         title={maintenanceRequest.title}
         status={<StatusBadge kind="maintenanceRequest" status={maintenanceRequest.status} />}
         subtitle={`Sự cố #${maintenanceRequest.id} · Phòng ${maintenanceRequest.roomCode} · ${maintenanceRequest.propertyName} · Mức khẩn cấp: ${getMaintenanceUrgencyLabel(maintenanceRequest.urgency)}`}
+        action={
+          <ComplaintButton
+            targetType="MaintenanceRequest"
+            targetId={maintenanceRequest.id}
+            targetLabel={getComplaintTargetLabel('MaintenanceRequest', maintenanceRequest.id, {
+              code: maintenanceRequest.roomCode,
+              propertyName: maintenanceRequest.propertyName,
+            })}
+          />
+        }
       />
 
       {/* Hộp thoại nằm ngoài nút để không bị gỡ theo nút khi `409` tải lại sang trạng thái mới: vẫn mở và hiện `detail`. */}

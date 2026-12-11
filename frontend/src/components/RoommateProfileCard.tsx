@@ -1,6 +1,7 @@
 import { Send, ShieldBan } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import RoommateActionError from '@/components/RoommateActionError'
 import RoommateMatchExplanation from '@/components/RoommateMatchExplanation'
@@ -61,6 +62,13 @@ export default function RoommateProfileCard({ match }: RoommateProfileCardProps)
       <RoommateActionError error={inviteMutation.error} />
 
       <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+        <ComplaintButton
+          targetType="RoommateProfile"
+          targetId={profileId}
+          targetLabel={`Hồ sơ ở ghép · ${profile.organizationName}`}
+          label="Báo cáo"
+          size="page"
+        />
         <Button type="button" variant="outline" size="page" disabled={isBusy} onClick={() => setBlockOpen(true)}>
           <ShieldBan />
           Chặn

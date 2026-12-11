@@ -1,4 +1,7 @@
-/** Loại bản ghi gắn với thông báo (docs/database-design.md mục 7.1). `RoommateInvitation`, `MaintenanceRequest` từ Phase 2. */
+/**
+ * Loại bản ghi gắn với thông báo (docs/database-design.md mục 7.1). `RoommateInvitation`, `MaintenanceRequest`,
+ * `Complaint` từ Phase 2.
+ */
 export type NotificationRelatedEntityType =
   | 'Contract'
   | 'Invoice'
@@ -7,6 +10,7 @@ export type NotificationRelatedEntityType =
   | 'AppUser'
   | 'RoommateInvitation'
   | 'MaintenanceRequest'
+  | 'Complaint'
 
 /** Một dòng của `GET /notifications` (docs/api-design.md mục 11). */
 export interface NotificationListItem {

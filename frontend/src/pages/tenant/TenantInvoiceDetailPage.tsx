@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import DetailHeader from '@/components/DetailHeader'
 import DetailLayout from '@/components/DetailLayout'
 import FormDialog, { FormDialogBody } from '@/components/FormDialog'
@@ -30,6 +31,7 @@ import NotFoundPage from '@/pages/public/NotFoundPage'
 import { reportPayment } from '@/services/invoiceService'
 import type { UploadedImage } from '@/types/fileTypes'
 import type { InvoiceDetail, PaymentReport, ReportPaymentRequest } from '@/types/invoiceTypes'
+import { getComplaintTargetLabel, getDefaultComplaintCategory } from '@/utils/complaintTarget'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
 import { getTenantInvoiceActions } from '@/utils/getInvoiceActions'
@@ -105,6 +107,17 @@ function InvoiceDetailContent({ invoice }: { invoice: InvoiceDetail }) {
               Xem hợp đồng
             </Link>
           </>
+        }
+        action={
+          // Hóa đơn nháp không khiếu nại được (FR-157); hóa đơn thanh lý (T6) chọn sẵn Khấu trừ thanh lý.
+          invoice.status !== 'Nhap' && (
+            <ComplaintButton
+              targetType="Invoice"
+              targetId={invoice.id}
+              targetLabel={getComplaintTargetLabel('Invoice', invoice.id, contract?.room)}
+              defaultCategory={getDefaultComplaintCategory('Invoice', { isSettlementInvoice: invoice.type === 'ThanhLy' })}
+            />
+          )
         }
       />
 

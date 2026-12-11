@@ -4,6 +4,7 @@ import { Controller, useForm, useWatch, type Control, type FieldPath } from 'rea
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import FormSection from '@/components/FormSection'
 import PageHeader from '@/components/PageHeader'
@@ -726,7 +727,8 @@ function BlockRow({ block }: { block: RoommateBlock }) {
 
   return (
     <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-      <div className="flex items-center justify-between gap-3">
+      {/* Dưới md hai nút xuống hàng riêng, để ngày chặn không bị ép còn vài chục pixel ở 360px. */}
+      <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <ShieldBan className="size-5 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-col">
@@ -736,16 +738,28 @@ function BlockRow({ block }: { block: RoommateBlock }) {
             )}
           </div>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={unblockMutation.isPending}
-          onClick={() => unblockMutation.mutate(undefined, { onSuccess: () => toast.success('Đã bỏ chặn') })}
-        >
-          {unblockMutation.isPending && <Spinner />}
-          Bỏ chặn
-        </Button>
+        <div className="flex flex-wrap gap-2 pl-8 md:shrink-0 md:justify-end md:pl-0">
+          {/* Báo cáo được người mình đã chặn (FR-157); người đó đã xóa hồ sơ thì không. */}
+          {block.profileId !== null && (
+            <ComplaintButton
+              targetType="RoommateProfile"
+              targetId={block.profileId}
+              targetLabel={`Hồ sơ ở ghép đã chặn ngày ${formatDate(block.blockedAt)}`}
+              label="Báo cáo"
+              size="sm"
+            />
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={unblockMutation.isPending}
+            onClick={() => unblockMutation.mutate(undefined, { onSuccess: () => toast.success('Đã bỏ chặn') })}
+          >
+            {unblockMutation.isPending && <Spinner />}
+            Bỏ chặn
+          </Button>
+        </div>
       </div>
       <ApiErrorAlert error={unblockMutation.error} />
     </li>

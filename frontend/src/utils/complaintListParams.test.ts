@@ -1,5 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { parseAdminComplaintFilters, toAdminComplaintListParams, toAdminComplaintQuery } from '@/utils/complaintListParams'
+import {
+  parseAdminComplaintFilters,
+  parseComplaintFilters,
+  toAdminComplaintListParams,
+  toAdminComplaintQuery,
+  toComplaintQuery,
+} from '@/utils/complaintListParams'
+
+describe('bộ lọc của S3', () => {
+  const parseOwn = (search: string) => parseComplaintFilters(new URLSearchParams(search))
+
+  it('URL trống thì mọi trạng thái, trang 1', () => {
+    expect(parseOwn('')).toEqual({ status: undefined, page: 1 })
+  })
+
+  it('trạng thái và trang hợp lệ thì giữ nguyên', () => {
+    expect(parseOwn('status=ChoBoSung&page=2')).toEqual({ status: 'ChoBoSung', page: 2 })
+  })
+
+  it('giá trị lạ thì coi như mặc định', () => {
+    expect(parseOwn('status=all&page=0')).toEqual({ status: undefined, page: 1 })
+    expect(parseOwn('status=Sai&page=1.5')).toEqual({ status: undefined, page: 1 })
+    expect(parseOwn('page=99999999999').page).toBe(1)
+  })
+
+  it('đọc rồi ghi lại URL thì giữ nguyên bộ lọc, bỏ trang 1', () => {
+    expect(toComplaintQuery(parseOwn('status=DaXuLy&page=3')).toString()).toBe('status=DaXuLy&page=3')
+    expect(toComplaintQuery({ status: undefined, page: 1 }).toString()).toBe('')
+  })
+})
 
 const parse = (search: string) => parseAdminComplaintFilters(new URLSearchParams(search))
 

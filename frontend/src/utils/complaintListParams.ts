@@ -4,6 +4,7 @@ import {
   COMPLAINT_TARGET_TYPES,
   type AdminComplaintListParams,
   type ComplaintCategory,
+  type ComplaintListParams,
   type ComplaintStatus,
   type ComplaintTargetType,
 } from '@/types/complaintTypes'
@@ -24,15 +25,38 @@ export interface AdminComplaintFilters {
 // Trần của page ở server; số lớn hơn thì ASP.NET không đọc được.
 const MAX_PAGE = 1_000_000
 
+function parsePage(value: string | null): number {
+  const page = Number(value)
+  return Number.isInteger(page) && page > 1 && page <= MAX_PAGE ? page : 1
+}
+
+/**
+ * Đọc bộ lọc của S3 (khiếu nại mình đã gửi) từ query của URL; trạng thái lạ (gõ tay, đường dẫn cũ) thì coi như mọi
+ * trạng thái, không gửi lên server để nhận `400`. Kết quả dùng thẳng làm tham số gọi API.
+ */
+export function parseComplaintFilters(query: URLSearchParams): ComplaintListParams {
+  return {
+    status: COMPLAINT_STATUSES.find((value) => value === query.get('status')),
+    page: parsePage(query.get('page')),
+  }
+}
+
+/** Query của URL cho bộ lọc của S3; bỏ trạng thái trống và trang 1. */
+export function toComplaintQuery(filters: ComplaintListParams): URLSearchParams {
+  const query = new URLSearchParams()
+  if (filters.status) query.set('status', filters.status)
+  if (filters.page > 1) query.set('page', String(filters.page))
+  return query
+}
+
 /** Đọc bộ lọc của AD5 từ query của URL; giá trị lạ (gõ tay, đường dẫn cũ) thì coi như mặc định. */
 export function parseAdminComplaintFilters(query: URLSearchParams): AdminComplaintFilters {
   const status = query.get('status')
-  const page = Number(query.get('page'))
   return {
     status: status === 'all' ? 'all' : COMPLAINT_STATUSES.find((value) => value === status),
     category: COMPLAINT_CATEGORIES.find((value) => value === query.get('category')),
     targetType: COMPLAINT_TARGET_TYPES.find((value) => value === query.get('targetType')),
-    page: Number.isInteger(page) && page > 1 && page <= MAX_PAGE ? page : 1,
+    page: parsePage(query.get('page')),
   }
 }
 

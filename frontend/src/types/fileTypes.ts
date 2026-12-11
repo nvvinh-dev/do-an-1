@@ -7,6 +7,7 @@ export type UploadPurpose =
   | 'MinhChungThanhToan'
   | 'AnhHuHong'
   | 'AnhSuCo'
+  | 'AnhKhieuNai'
 
 /** Response của `POST /files`. `url` chỉ để xem trước; `GiayToNhanThan` không có URL nên là `null`. */
 export interface UploadFileResponse {

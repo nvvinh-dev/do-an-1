@@ -1,4 +1,14 @@
-import { Bell, Building2, FileSignature, KeyRound, LayoutGrid, ReceiptText, WalletCards, Wrench } from 'lucide-react'
+import {
+  Bell,
+  Building2,
+  FileSignature,
+  KeyRound,
+  LayoutGrid,
+  ReceiptText,
+  ShieldAlert,
+  WalletCards,
+  Wrench,
+} from 'lucide-react'
 import { useLandlordDashboard } from '@/hooks/useLandlordDashboard'
 import SidebarLayout, { type SidebarNavGroup } from '@/layouts/SidebarLayout'
 
@@ -55,6 +65,7 @@ export default function LandlordLayout() {
       label: 'Tài khoản',
       items: [
         { label: 'Tài khoản nhận tiền', to: '/landlord/bank-account', icon: WalletCards, tint: 'emerald' },
+        { label: 'Khiếu nại', to: '/complaints', icon: ShieldAlert, tint: 'rose' },
         { label: 'Thông báo', to: '/notifications', icon: Bell, tint: 'slate' },
       ],
     },

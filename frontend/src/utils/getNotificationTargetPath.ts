@@ -37,6 +37,9 @@ export function getNotificationTargetPath(
     case 'RoommateInvitation':
       // T9 là một trang chung cho mọi lời mời, không có trang chi tiết theo id.
       return role === 'Tenant' ? '/tenant/roommate/invitations' : null
+    case 'Complaint':
+      // S3 dùng chung cho hai vai trò. Thông báo cho người bị khiếu nại không gắn bản ghi nên không tới đây.
+      return relatedEntityId === null ? null : `/complaints/${relatedEntityId}`
     default:
       return null
   }
