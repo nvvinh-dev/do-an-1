@@ -727,7 +727,8 @@ function BlockRow({ block }: { block: RoommateBlock }) {
 
   return (
     <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-      <div className="flex items-center justify-between gap-3">
+      {/* Dưới md hai nút xuống hàng riêng, để ngày chặn không bị ép còn vài chục pixel ở 360px. */}
+      <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <ShieldBan className="size-5 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-col">
@@ -737,7 +738,7 @@ function BlockRow({ block }: { block: RoommateBlock }) {
             )}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap gap-2 pl-8 md:shrink-0 md:justify-end md:pl-0">
           {/* Báo cáo được người mình đã chặn (FR-157); người đó đã xóa hồ sơ thì không. */}
           {block.profileId !== null && (
             <ComplaintButton
