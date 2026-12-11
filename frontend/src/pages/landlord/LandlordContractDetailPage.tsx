@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import ContractChangeRequestAlert from '@/components/ContractChangeRequestAlert'
 import ContractTerms from '@/components/ContractTerms'
@@ -62,6 +63,7 @@ import type {
 } from '@/types/contractTypes'
 import type { ContractInvoiceListItem } from '@/types/invoiceTypes'
 import type { PaymentMethod } from '@/types/paymentTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 import { normalizeMeterIndex, validateMeterIndex } from '@/utils/contractForm'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
@@ -267,6 +269,14 @@ function ContractDetailContent({ contract }: { contract: ContractDetail }) {
       destructive: true,
     })
   }
+  buttons.push(
+    <ComplaintButton
+      key="complaint"
+      targetType="Contract"
+      targetId={contract.id}
+      targetLabel={getComplaintTargetLabel('Contract', contract.id, contract.room)}
+    />,
+  )
   if (moreActions.length > 0) {
     buttons.push(<MoreActionsMenu key="more" actions={moreActions} />)
   }

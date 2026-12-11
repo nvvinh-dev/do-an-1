@@ -2,6 +2,7 @@ import { ChevronLeft, Droplets, LogIn, Ruler, Send, UsersRound, Zap } from 'luci
 import { type ReactNode, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ComplaintButton from '@/components/ComplaintButton'
 import MoneyText from '@/components/MoneyText'
 import PageHeader from '@/components/PageHeader'
 import PropertyCoverImage from '@/components/PropertyCoverImage'
@@ -16,6 +17,7 @@ import { isNotFoundError } from '@/lib/apiError'
 import { cn } from '@/lib/utils'
 import NotFoundPage from '@/pages/public/NotFoundPage'
 import type { PublicRoom, PublicRoomDetail } from '@/types/roomSearchTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 
 /** `state` mà thẻ phòng ở P1 gửi kèm: query bộ lọc và trang đang xem, để nút quay lại giữ nguyên kết quả. */
 interface RoomPublicDetailLocationState {
@@ -68,12 +70,25 @@ export default function RoomPublicDetailPage() {
 
 function RoomDetailContent({ detail }: { detail: PublicRoomDetail }) {
   const { room, property } = detail
+  const { data: user } = useCurrentUser()
 
   return (
     <>
       <PageHeader
         title={`Phòng ${room.code} · ${property.name}`}
         description={`${property.address}, ${property.ward}, ${property.city}`}
+        action={
+          // Chỉ Người thuê đã đăng nhập báo tin sai được (docs/frontend-screens.md S3).
+          user?.roles.includes('Tenant') && (
+            <ComplaintButton
+              targetType="Room"
+              targetId={room.id}
+              targetLabel={getComplaintTargetLabel('Room', room.id, { code: room.code, propertyName: property.name })}
+              label="Báo tin sai"
+              size="page"
+            />
+          )
+        }
       />
 
       {/* Dưới `lg` xếp một cột: ảnh → giá và nút gửi yêu cầu → thông tin. Từ `lg` khối giá là cột phải,

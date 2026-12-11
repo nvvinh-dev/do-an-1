@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import DetailHeader from '@/components/DetailHeader'
 import DetailLayout from '@/components/DetailLayout'
 import ConfirmDialog from '@/components/ConfirmDialog'
@@ -28,6 +29,7 @@ import NotFoundPage from '@/pages/public/NotFoundPage'
 import { cancelInvoice, confirmPayment, issueInvoice, rejectPayment } from '@/services/invoiceService'
 import type { ContractDetail } from '@/types/contractTypes'
 import type { InvoiceDetail, PaymentReport } from '@/types/invoiceTypes'
+import { getComplaintTargetLabel, getDefaultComplaintCategory } from '@/utils/complaintTarget'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
 import { getLandlordInvoiceActions } from '@/utils/getInvoiceActions'
@@ -160,6 +162,18 @@ function InvoiceDetailContent({ invoice }: { invoice: InvoiceDetail }) {
           Mở bảng thanh lý
         </Link>
       </Button>,
+    )
+  }
+  // Hóa đơn nháp chưa tới Người thuê nên không khiếu nại được (FR-157).
+  if (invoice.status !== 'Nhap') {
+    buttons.push(
+      <ComplaintButton
+        key="complaint"
+        targetType="Invoice"
+        targetId={invoice.id}
+        targetLabel={getComplaintTargetLabel('Invoice', invoice.id, contract?.room)}
+        defaultCategory={getDefaultComplaintCategory('Invoice', { isSettlementInvoice: invoice.type === 'ThanhLy' })}
+      />,
     )
   }
 

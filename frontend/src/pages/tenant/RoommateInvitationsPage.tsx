@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import PageHeader from '@/components/PageHeader'
 import RoommateActionError from '@/components/RoommateActionError'
@@ -273,9 +274,18 @@ function InvitationRow({ invitation, direction }: InvitationRowProps) {
 
       <RoommateActionError error={acceptMutation.error} />
 
-      {isPending && (
+      {(isPending || profileId !== null) && (
         <div className="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
-          {isReceived ? (
+          {/* Báo cáo được ở mọi trạng thái, kể cả khi một bên đã chặn (FR-157); hồ sơ đã xóa thì không. */}
+          {profileId !== null && (
+            <ComplaintButton
+              targetType="RoommateProfile"
+              targetId={profileId}
+              targetLabel={`Hồ sơ ở ghép của ${isReceived ? 'người gửi' : 'người nhận'} lời mời lúc ${formatDateTime(sentAt)}`}
+              label="Báo cáo"
+            />
+          )}
+          {!isPending ? null : isReceived ? (
             <>
               {profileId !== null && (
                 <Button type="button" variant="outline" disabled={isBusy} onClick={() => setConfirmAction('block')}>

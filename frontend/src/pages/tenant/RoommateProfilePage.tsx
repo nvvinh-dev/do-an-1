@@ -4,6 +4,7 @@ import { Controller, useForm, useWatch, type Control, type FieldPath } from 'rea
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import FormSection from '@/components/FormSection'
 import PageHeader from '@/components/PageHeader'
@@ -736,16 +737,28 @@ function BlockRow({ block }: { block: RoommateBlock }) {
             )}
           </div>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={unblockMutation.isPending}
-          onClick={() => unblockMutation.mutate(undefined, { onSuccess: () => toast.success('Đã bỏ chặn') })}
-        >
-          {unblockMutation.isPending && <Spinner />}
-          Bỏ chặn
-        </Button>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          {/* Báo cáo được người mình đã chặn (FR-157); người đó đã xóa hồ sơ thì không. */}
+          {block.profileId !== null && (
+            <ComplaintButton
+              targetType="RoommateProfile"
+              targetId={block.profileId}
+              targetLabel={`Hồ sơ ở ghép đã chặn ngày ${formatDate(block.blockedAt)}`}
+              label="Báo cáo"
+              size="sm"
+            />
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={unblockMutation.isPending}
+            onClick={() => unblockMutation.mutate(undefined, { onSuccess: () => toast.success('Đã bỏ chặn') })}
+          >
+            {unblockMutation.isPending && <Spinner />}
+            Bỏ chặn
+          </Button>
+        </div>
       </div>
       <ApiErrorAlert error={unblockMutation.error} />
     </li>

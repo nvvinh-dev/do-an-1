@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import PageHeader from '@/components/PageHeader'
 import PhotoGrid from '@/components/PhotoGrid'
@@ -20,6 +21,7 @@ import { useRoom } from '@/hooks/useRoom'
 import { isNotFoundError } from '@/lib/apiError'
 import NotFoundPage from '@/pages/public/NotFoundPage'
 import type { RoomDetail, RoomOccupancyStatus } from '@/types/roomTypes'
+import { getComplaintTargetLabel, getDefaultComplaintCategory } from '@/utils/complaintTarget'
 import { getRoomListingNote } from '@/utils/getRoomListingNote'
 
 /**
@@ -58,6 +60,8 @@ interface RoomDetailContentProps {
 
 function RoomDetailContent({ room, refetchError, onRetry }: RoomDetailContentProps) {
   const isArchived = room.occupancyStatus === 'LuuTru'
+  // Chủ trọ xin xem xét lại tin bị Admin ẩn, hoặc lệnh cấm đăng tin qua bất kỳ phòng nào (FR-157, FR-167).
+  const canAppeal = room.visibilityStatus === 'DaAnBoiAdmin' || room.isListingSuspended
   // Thao tác bấm gần nhất; chỉ thao tác này hiện lỗi. Gặp `409` thì phòng tải lại và nút vừa bấm có
   // thể biến mất (phòng đã sang Đang giữ chỗ hay Lưu trữ), nên lỗi không ẩn theo nút; còn lỗi cũ của
   // nút khác thì không nằm lại sau một thao tác mới.
@@ -75,7 +79,23 @@ function RoomDetailContent({ room, refetchError, onRetry }: RoomDetailContentPro
       <PageHeader
         title={`Phòng ${room.code}`}
         description={room.propertyName}
-        action={!isArchived && <RoomActions room={room} onAction={() => setLastAction('archive')} />}
+        action={
+          (canAppeal || !isArchived) && (
+            <div className="flex flex-col gap-3 md:flex-row">
+              {canAppeal && (
+                <ComplaintButton
+                  targetType="Room"
+                  targetId={room.id}
+                  targetLabel={getComplaintTargetLabel('Room', room.id, room)}
+                  label="Xin xem xét lại"
+                  defaultCategory={getDefaultComplaintCategory('Room', { isListingAppeal: true })}
+                  size="page"
+                />
+              )}
+              {!isArchived && <RoomActions room={room} onAction={() => setLastAction('archive')} />}
+            </div>
+          )
+        }
       />
       {isArchived && (
         <Alert>

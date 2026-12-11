@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import CountdownText from '@/components/CountdownText'
 import DetailCard from '@/components/DetailCard'
@@ -27,6 +28,7 @@ import {
   reportMaintenanceRequestNotFixed,
 } from '@/services/maintenanceRequestService'
 import type { MaintenanceRequestDetail } from '@/types/maintenanceRequestTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 import { formatDate } from '@/utils/formatDate'
 import { formatDateTime } from '@/utils/formatDateTime'
 import { getMaintenanceAutoCloseAt, getTenantMaintenanceActions } from '@/utils/getTenantMaintenanceActions'
@@ -130,12 +132,22 @@ function MaintenanceRequestDetailContent({ maintenanceRequest }: { maintenanceRe
         status={<StatusBadge kind="maintenanceRequest" status={maintenanceRequest.status} />}
         subtitle={`Sự cố #${maintenanceRequest.id} · Phòng ${maintenanceRequest.roomCode} · ${maintenanceRequest.propertyName} · Mức khẩn cấp: ${getMaintenanceUrgencyLabel(maintenanceRequest.urgency)}`}
         action={
-          actions.canCancel && (
-            <Button type="button" variant="destructive" onClick={() => setOpenDialog('cancel')}>
-              <CircleX />
-              Hủy sự cố
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2 md:justify-end">
+            <ComplaintButton
+              targetType="MaintenanceRequest"
+              targetId={maintenanceRequest.id}
+              targetLabel={getComplaintTargetLabel('MaintenanceRequest', maintenanceRequest.id, {
+                code: maintenanceRequest.roomCode,
+                propertyName: maintenanceRequest.propertyName,
+              })}
+            />
+            {actions.canCancel && (
+              <Button type="button" variant="destructive" onClick={() => setOpenDialog('cancel')}>
+                <CircleX />
+                Hủy sự cố
+              </Button>
+            )}
+          </div>
         }
       />
 

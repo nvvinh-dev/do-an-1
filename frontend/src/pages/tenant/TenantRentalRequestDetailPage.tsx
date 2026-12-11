@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { toast } from 'sonner'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import CountdownText from '@/components/CountdownText'
 import DetailHeader from '@/components/DetailHeader'
@@ -19,6 +20,7 @@ import { useRentalRequest } from '@/hooks/useRentalRequest'
 import { isNotFoundError } from '@/lib/apiError'
 import NotFoundPage from '@/pages/public/NotFoundPage'
 import type { RentalRequestDetail } from '@/types/rentalRequestTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 import { formatDate } from '@/utils/formatDate'
 import { isRentalRequestOverdue } from '@/utils/isRentalRequestOverdue'
 
@@ -97,12 +99,21 @@ function RentalRequestDetailContent({ rentalRequest }: { rentalRequest: RentalRe
         status={<StatusBadge kind="rentalRequest" status={rentalRequest.status} />}
         subtitle={rentalRequest.room.propertyName}
         action={
-          canCancel && (
-            <Button type="button" variant="destructive" onClick={() => setCancelOpen(true)}>
-              <CircleX />
-              Rút yêu cầu
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2 md:justify-end">
+            {/* Mọi trạng thái: phòng từng gửi yêu cầu thuê vẫn khiếu nại được khi tin đã gỡ (FR-157). */}
+            <ComplaintButton
+              targetType="Room"
+              targetId={rentalRequest.room.id}
+              targetLabel={getComplaintTargetLabel('Room', rentalRequest.room.id, rentalRequest.room)}
+              label="Báo tin sai"
+            />
+            {canCancel && (
+              <Button type="button" variant="destructive" onClick={() => setCancelOpen(true)}>
+                <CircleX />
+                Rút yêu cầu
+              </Button>
+            )}
+          </div>
         }
       />
 

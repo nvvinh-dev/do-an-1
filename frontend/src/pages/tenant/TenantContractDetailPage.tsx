@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import CountdownText from '@/components/CountdownText'
 import MoneyText from '@/components/MoneyText'
@@ -38,6 +39,7 @@ import { useRequestContractChanges } from '@/hooks/useRequestContractChanges'
 import { isNotFoundError } from '@/lib/apiError'
 import NotFoundPage from '@/pages/public/NotFoundPage'
 import type { ContractDetail } from '@/types/contractTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
 import { formatDateTime } from '@/utils/formatDateTime'
@@ -153,12 +155,19 @@ function ContractDetailContent({ contract }: { contract: ContractDetail }) {
         status={<StatusBadge kind="contract" status={contract.status} />}
         subtitle={contract.room.propertyName}
         action={
-          actions.canCancel && (
-            <Button type="button" variant="destructive" onClick={() => setOpenDialog('cancel')}>
-              <CircleX />
-              Hủy hợp đồng
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2 md:justify-end">
+            <ComplaintButton
+              targetType="Contract"
+              targetId={contract.id}
+              targetLabel={getComplaintTargetLabel('Contract', contract.id, contract.room)}
+            />
+            {actions.canCancel && (
+              <Button type="button" variant="destructive" onClick={() => setOpenDialog('cancel')}>
+                <CircleX />
+                Hủy hợp đồng
+              </Button>
+            )}
+          </div>
         }
       />
 
