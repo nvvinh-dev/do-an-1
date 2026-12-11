@@ -49,9 +49,9 @@ export interface ComplaintUser {
   fullName: string
 }
 
-/** Query của `GET /complaints` (S3); bỏ trống `status` là mọi trạng thái. */
+/** Query của `GET /complaints` (S3); `status` gửi lặp lại, bỏ trống là mọi trạng thái. */
 export interface ComplaintListParams {
-  status?: ComplaintStatus
+  status?: readonly ComplaintStatus[]
   page: number
 }
 

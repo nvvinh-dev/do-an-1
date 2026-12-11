@@ -17,21 +17,26 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useComplaintList } from '@/hooks/useComplaintList'
-import { COMPLAINT_STATUSES, type ComplaintListItem, type ComplaintListParams } from '@/types/complaintTypes'
+import { COMPLAINT_STATUSES, type ComplaintListItem } from '@/types/complaintTypes'
 import { COMPLAINT_CATEGORY_LABELS } from '@/utils/complaintLabels'
-import { parseComplaintFilters, toComplaintQuery } from '@/utils/complaintListParams'
+import {
+  parseComplaintFilters,
+  toComplaintListParams,
+  toComplaintQuery,
+  type ComplaintFilters,
+} from '@/utils/complaintListParams'
 import { formatDate } from '@/utils/formatDate'
 import { getStatusDisplay } from '@/utils/statusLabels'
 
 /**
- * S3 — Khiếu nại của tôi (docs/frontend-screens.md mục 4): mới gửi trước, lọc theo trạng thái. Không có nút tạo:
- * khiếu nại luôn gửi từ trang của đối tượng. Bộ lọc và trang nằm trên query của URL để quay lại từ trang chi tiết
- * vẫn giữ chỗ đang xem.
+ * S3 — Khiếu nại của tôi (docs/frontend-screens.md mục 4): mới gửi trước, lọc theo trạng thái hoặc Đang mở (ba trạng
+ * thái chưa kết thúc). Không có nút tạo: khiếu nại luôn gửi từ trang của đối tượng. Bộ lọc và trang nằm trên query
+ * của URL để quay lại từ trang chi tiết vẫn giữ chỗ đang xem.
  */
 export default function ComplaintListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const filters = parseComplaintFilters(searchParams)
-  const listQuery = useComplaintList(filters)
+  const listQuery = useComplaintList(toComplaintListParams(filters))
   const listSearch = toComplaintQuery(filters).toString()
 
   // Đổi bộ lọc thì về trang 1, vì số trang của trạng thái mới khác. Đọc qua hàm parse nên giá trị luôn hợp lệ.
@@ -57,6 +62,7 @@ export default function ComplaintListPage() {
           onChange={(event) => changeStatus(event.target.value)}
         >
           <NativeSelectOption value="">Tất cả trạng thái</NativeSelectOption>
+          <NativeSelectOption value="open">Đang mở</NativeSelectOption>
           {COMPLAINT_STATUSES.map((value) => (
             <NativeSelectOption key={value} value={value}>
               {getStatusDisplay('complaint', value).label}
@@ -169,7 +175,7 @@ function ComplaintTable({ complaints, listSearch }: ComplaintListViewProps) {
 interface ComplaintPaginationProps {
   page: number
   totalPages: number
-  filters: ComplaintListParams
+  filters: ComplaintFilters
 }
 
 /** Chỉ hiện khi có từ 2 trang; giữ nguyên bộ lọc khi chuyển trang. */
@@ -202,7 +208,7 @@ function ComplaintPagination({ page, totalPages, filters }: ComplaintPaginationP
 }
 
 interface ComplaintListEmptyProps {
-  filters: ComplaintListParams
+  filters: ComplaintFilters
   /** Trang trên URL vượt quá số trang hiện có (khiếu nại vừa đổi trạng thái, đường dẫn cũ). */
   isPastLastPage: boolean
 }
@@ -231,7 +237,9 @@ function ComplaintListEmpty({ filters, isPastLastPage }: ComplaintListEmptyProps
             <ShieldAlert />
           </EmptyMedia>
           <EmptyTitle>
-            Không có khiếu nại nào ở trạng thái {getStatusDisplay('complaint', filters.status).label.toLowerCase()}
+            {filters.status === 'open'
+              ? 'Không có khiếu nại nào đang mở'
+              : `Không có khiếu nại nào ở trạng thái ${getStatusDisplay('complaint', filters.status).label.toLowerCase()}`}
           </EmptyTitle>
         </EmptyHeader>
         <EmptyContent>

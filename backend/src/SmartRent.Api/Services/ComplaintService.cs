@@ -112,19 +112,22 @@ public class ComplaintService
         return await GetDetailAsync(userId, complaint.Id, cancellationToken);
     }
 
-    /// <summary>FR-160: khiếu nại người gọi đã gửi, lọc theo trạng thái, mới gửi trước.</summary>
+    /// <summary>
+    /// FR-160: khiếu nại người gọi đã gửi, lọc theo trạng thái (không có trạng thái nào là lấy hết; S3 gửi ba trạng
+    /// thái đang mở cho lựa chọn Đang mở), mới gửi trước.
+    /// </summary>
     public async Task<PagedResponse<ComplaintListItemResponse>> ListAsync(
         long userId,
-        ComplaintStatus? status,
+        IReadOnlyCollection<ComplaintStatus> statuses,
         int page,
         int pageSize,
         CancellationToken cancellationToken = default)
     {
         var query = _db.Complaints.AsNoTracking().Where(c => c.ComplainantUserId == userId);
 
-        if (status is not null)
+        if (statuses.Count > 0)
         {
-            query = query.Where(c => c.Status == status);
+            query = query.Where(c => statuses.Contains(c.Status));
         }
 
         var total = await query.CountAsync(cancellationToken);

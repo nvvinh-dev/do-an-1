@@ -12,6 +12,20 @@ import {
 /** Khiếu nại đang chờ Admin làm gì đó, là bộ lọc mặc định của AD5 (docs/frontend-screens.md mục 7). */
 export const NEEDS_ADMIN_STATUSES: readonly ComplaintStatus[] = ['ChoXuLy', 'DangXemXet']
 
+/**
+ * Khiếu nại chưa kết thúc, là lựa chọn Đang mở của S3 (docs/frontend-screens.md mục 4). Có khiếu nại ở một trong các
+ * trạng thái này cho một đối tượng thì gửi thêm cho đối tượng đó bị từ chối `409` (FR-158).
+ */
+export const OPEN_COMPLAINT_STATUSES: readonly ComplaintStatus[] = ['ChoXuLy', 'DangXemXet', 'ChoBoSung']
+
+/** Bộ lọc trạng thái của S3 trên URL: không có là mọi trạng thái, `open` là các trạng thái đang mở. */
+export type OwnComplaintStatusFilter = ComplaintStatus | 'open' | undefined
+
+export interface ComplaintFilters {
+  status: OwnComplaintStatusFilter
+  page: number
+}
+
 /** Bộ lọc trạng thái trên URL: không có là mặc định (cần xử lý), `all` là mọi trạng thái. */
 export type ComplaintStatusFilter = ComplaintStatus | 'all' | undefined
 
@@ -32,21 +46,30 @@ function parsePage(value: string | null): number {
 
 /**
  * Đọc bộ lọc của S3 (khiếu nại mình đã gửi) từ query của URL; trạng thái lạ (gõ tay, đường dẫn cũ) thì coi như mọi
- * trạng thái, không gửi lên server để nhận `400`. Kết quả dùng thẳng làm tham số gọi API.
+ * trạng thái, không gửi lên server để nhận `400`.
  */
-export function parseComplaintFilters(query: URLSearchParams): ComplaintListParams {
+export function parseComplaintFilters(query: URLSearchParams): ComplaintFilters {
+  const status = query.get('status')
   return {
-    status: COMPLAINT_STATUSES.find((value) => value === query.get('status')),
+    status: status === 'open' ? 'open' : COMPLAINT_STATUSES.find((value) => value === status),
     page: parsePage(query.get('page')),
   }
 }
 
 /** Query của URL cho bộ lọc của S3; bỏ trạng thái trống và trang 1. */
-export function toComplaintQuery(filters: ComplaintListParams): URLSearchParams {
+export function toComplaintQuery(filters: ComplaintFilters): URLSearchParams {
   const query = new URLSearchParams()
   if (filters.status) query.set('status', filters.status)
   if (filters.page > 1) query.set('page', String(filters.page))
   return query
+}
+
+/** Tham số gọi API của S3: `open` thì gửi các trạng thái đang mở, không có trạng thái thì không gửi `status`. */
+export function toComplaintListParams({ status, page }: ComplaintFilters): ComplaintListParams {
+  return {
+    status: status === undefined ? undefined : status === 'open' ? OPEN_COMPLAINT_STATUSES : [status],
+    page,
+  }
 }
 
 /** Đọc bộ lọc của AD5 từ query của URL; giá trị lạ (gõ tay, đường dẫn cũ) thì coi như mặc định. */

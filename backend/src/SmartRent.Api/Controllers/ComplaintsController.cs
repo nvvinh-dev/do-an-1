@@ -39,17 +39,17 @@ public class ComplaintsController : ControllerBase
             : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 
-    /// <summary>Khiếu nại người gọi đã gửi, mới gửi trước.</summary>
+    /// <summary>Khiếu nại người gọi đã gửi, mới gửi trước; <c>status</c> lặp lại được để lấy nhiều trạng thái.</summary>
     [HttpGet]
     public async Task<IActionResult> List(
-        [FromQuery] ComplaintStatus? status,
+        [FromQuery] ComplaintStatus[]? status,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         var result = await _service.ListAsync(
             this.CurrentUserId(),
-            status,
+            status ?? [],
             Math.Clamp(page, 1, MaxPage),
             Math.Clamp(pageSize, 1, 100),
             cancellationToken);

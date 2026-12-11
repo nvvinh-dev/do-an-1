@@ -4,28 +4,41 @@ import {
   parseComplaintFilters,
   toAdminComplaintListParams,
   toAdminComplaintQuery,
+  toComplaintListParams,
   toComplaintQuery,
 } from '@/utils/complaintListParams'
 
 describe('bộ lọc của S3', () => {
   const parseOwn = (search: string) => parseComplaintFilters(new URLSearchParams(search))
 
-  it('URL trống thì mọi trạng thái, trang 1', () => {
+  it('URL trống thì mọi trạng thái, trang 1, không gửi status', () => {
     expect(parseOwn('')).toEqual({ status: undefined, page: 1 })
+    expect(toComplaintListParams(parseOwn(''))).toEqual({ status: undefined, page: 1 })
   })
 
-  it('trạng thái và trang hợp lệ thì giữ nguyên', () => {
+  it('trạng thái và trang hợp lệ thì giữ nguyên, gửi đúng một trạng thái', () => {
     expect(parseOwn('status=ChoBoSung&page=2')).toEqual({ status: 'ChoBoSung', page: 2 })
+    expect(toComplaintListParams(parseOwn('status=ChoBoSung&page=2'))).toEqual({ status: ['ChoBoSung'], page: 2 })
+  })
+
+  it('status=open thì gửi ba trạng thái đang mở', () => {
+    expect(parseOwn('status=open')).toEqual({ status: 'open', page: 1 })
+    expect(toComplaintListParams(parseOwn('status=open&page=2'))).toEqual({
+      status: ['ChoXuLy', 'DangXemXet', 'ChoBoSung'],
+      page: 2,
+    })
   })
 
   it('giá trị lạ thì coi như mặc định', () => {
     expect(parseOwn('status=all&page=0')).toEqual({ status: undefined, page: 1 })
     expect(parseOwn('status=Sai&page=1.5')).toEqual({ status: undefined, page: 1 })
+    expect(parseOwn('status=Open').status).toBeUndefined()
     expect(parseOwn('page=99999999999').page).toBe(1)
   })
 
   it('đọc rồi ghi lại URL thì giữ nguyên bộ lọc, bỏ trang 1', () => {
     expect(toComplaintQuery(parseOwn('status=DaXuLy&page=3')).toString()).toBe('status=DaXuLy&page=3')
+    expect(toComplaintQuery(parseOwn('status=open&page=2')).toString()).toBe('status=open&page=2')
     expect(toComplaintQuery({ status: undefined, page: 1 }).toString()).toBe('')
   })
 })
