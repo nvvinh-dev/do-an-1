@@ -7,6 +7,7 @@ import {
   MailOpen,
   ReceiptText,
   Search,
+  ShieldAlert,
   UserRoundSearch,
   UsersRound,
   Wrench,
@@ -64,6 +65,7 @@ export default function TenantLayout() {
       label: 'Tài khoản',
       items: [
         { label: 'Đăng ký làm Chủ trọ', to: '/tenant/landlord-application', icon: BadgeCheck, tint: 'emerald' },
+        { label: 'Khiếu nại', to: '/complaints', icon: ShieldAlert, tint: 'rose' },
         { label: 'Thông báo', to: '/notifications', icon: Bell, tint: 'slate' },
       ],
     },

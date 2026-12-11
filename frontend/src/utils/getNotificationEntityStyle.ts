@@ -5,6 +5,7 @@ import {
   FileSignature,
   KeyRound,
   ReceiptText,
+  ShieldAlert,
   UsersRound,
   Wrench,
   type LucideIcon,
@@ -39,6 +40,8 @@ export function getNotificationEntityStyle(
       return { icon: CircleUser, tint: 'slate' }
     case 'RoommateInvitation':
       return { icon: UsersRound, tint: 'violet' }
+    case 'Complaint':
+      return { icon: ShieldAlert, tint: 'rose' }
     default:
       return { icon: Bell, tint: 'slate' }
   }

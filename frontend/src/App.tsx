@@ -20,7 +20,7 @@ import SearchPage from '@/pages/public/SearchPage'
 /**
  * Tải lười một layout hoặc trang qua `lazy` của React Router: file chỉ được tải khi người dùng mở route đó.
  * Nhóm công khai và xác thực import thẳng nên nằm trong chunk chính; ba nhóm `/tenant`, `/landlord`, `/admin`
- * cùng S1, S2 tải lười, nên khách mở `/` không tải code của màn Người thuê, Chủ trọ và Admin.
+ * cùng S1, S2, S3 tải lười, nên khách mở `/` không tải code của màn Người thuê, Chủ trọ và Admin.
  */
 function lazyRoute(load: () => Promise<{ default: ComponentType }>): RouteObject['lazy'] {
   return async () => ({ Component: (await load()).default })
@@ -71,10 +71,15 @@ const routes: RouteObject[] = [
             errorElement: <RouteErrorFallback />,
             children: [
               { path: '/account', lazy: lazyRoute(() => import('@/pages/shared/AccountPage')) },
-              // Admin không có màn Thông báo (docs/frontend-screens.md mục 1, 8.4)
+              // Admin không có màn Thông báo và Khiếu nại của tôi (docs/frontend-screens.md mục 1, 4, 8.4)
               {
                 element: <ProtectedRoute roles={['Tenant', 'Landlord']} />,
-                children: [{ path: '/notifications', lazy: lazyRoute(() => import('@/pages/shared/NotificationsPage')) }],
+                children: [
+                  { path: '/notifications', lazy: lazyRoute(() => import('@/pages/shared/NotificationsPage')) },
+                  { path: '/complaints', lazy: lazyRoute(() => import('@/pages/shared/ComplaintListPage')) },
+                  { path: '/complaints/new', lazy: lazyRoute(() => import('@/pages/shared/CreateComplaintPage')) },
+                  { path: '/complaints/:id', lazy: lazyRoute(() => import('@/pages/shared/ComplaintDetailPage')) },
+                ],
               },
             ],
           },

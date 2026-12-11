@@ -53,6 +53,12 @@ describe('getNotificationTargetPath', () => {
     expect(target('MaintenanceRequest', null, 'Landlord')).toBeNull()
   })
 
+  it('Khiếu nại (Phase 2): cả hai vai trò mở chi tiết S3; thiếu id thì không chuyển trang', () => {
+    expect(target('Complaint', 12, 'Tenant')).toBe('/complaints/12')
+    expect(target('Complaint', 12, 'Landlord')).toBe('/complaints/12')
+    expect(target('Complaint', null, 'Tenant')).toBeNull()
+  })
+
   it('Admin không có màn Thông báo: không chuyển trang', () => {
     expect(target('AppUser', 15, 'Admin')).toBeNull()
   })
