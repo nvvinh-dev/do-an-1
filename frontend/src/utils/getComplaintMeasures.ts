@@ -1,4 +1,5 @@
 import type { AdminComplaintDetail, ComplaintResolutionAction } from '@/types/complaintTypes'
+import { COMPLAINT_ACTION_LABELS } from '@/utils/complaintLabels'
 
 export interface ComplaintMeasure {
   action: ComplaintResolutionAction
@@ -13,8 +14,8 @@ type MeasureContext = Pick<AdminComplaintDetail, 'targetType' | 'targetRoomVisib
 
 /**
  * Các biện pháp đúng với khiếu nại, theo bảng ở docs/api-design.md mục 19 và điều kiện tắt ở docs/frontend-screens.md
- * AD5. `selected` là các biện pháp đang chọn: Gỡ ẩn tin và Gỡ ẩn mọi tin trùng việc nên không chọn cùng lúc được. Chỉ
- * để trải nghiệm, server vẫn kiểm tra lại.
+ * AD5. `selected` là các biện pháp đang chọn: Gỡ ẩn mọi tin trái với Ẩn tin và trùng việc với Gỡ ẩn tin nên không chọn
+ * cùng lúc được. Chỉ để trải nghiệm, server vẫn kiểm tra lại.
  */
 export function getComplaintMeasures(
   complaint: MeasureContext,
@@ -22,6 +23,9 @@ export function getComplaintMeasures(
 ): ComplaintMeasure[] {
   const { accused, targetType, targetRoomVisibilityStatus } = complaint
   const isLandlordAccused = accused?.role === 'Landlord'
+  // Phòng chỉ có một trong hai biện pháp Ẩn tin, Gỡ ẩn tin; biện pháp kia còn sót trong `selected` thì bỏ qua.
+  const roomAction =
+    targetType !== 'Room' ? null : targetRoomVisibilityStatus === 'DaAnBoiAdmin' ? 'GoAnTin' : 'AnTin'
   const measures: ComplaintMeasure[] = []
   const add = (action: ComplaintResolutionAction, effect: string, disabledReason: string | null = null) =>
     measures.push({ action, effect, disabledReason })
@@ -29,22 +33,27 @@ export function getComplaintMeasures(
   if (accused) {
     add('CanhCao', 'Ghi vào kết quả và báo cho người bị khiếu nại, không đổi gì của tài khoản.')
   }
-  if (targetType === 'Room') {
-    if (targetRoomVisibilityStatus === 'DaAnBoiAdmin') {
-      add(
-        'GoAnTin',
-        'Phòng về trạng thái đã ẩn, Chủ trọ tự bật hiển thị lại.',
-        selected.includes('GoAnMoiTin') ? 'Đã gồm trong Gỡ ẩn mọi tin.' : null,
-      )
-    } else {
-      add('AnTin', 'Phòng rời kết quả tìm kiếm, các yêu cầu thuê đang chờ duyệt bị từ chối.')
-    }
+  if (roomAction === 'GoAnTin') {
+    add(
+      'GoAnTin',
+      'Phòng về trạng thái đã ẩn, Chủ trọ tự bật hiển thị lại.',
+      selected.includes('GoAnMoiTin') ? 'Đã gồm trong Gỡ ẩn mọi tin.' : null,
+    )
+  }
+  if (roomAction === 'AnTin') {
+    add(
+      'AnTin',
+      'Phòng rời kết quả tìm kiếm, các yêu cầu thuê đang chờ duyệt bị từ chối.',
+      selected.includes('GoAnMoiTin') ? 'Không chọn cùng Gỡ ẩn mọi tin.' : null,
+    )
   }
   if (!accused) {
     add(
       'GoAnMoiTin',
       'Gỡ cấm đăng tin và gỡ ẩn mọi phòng bị Admin ẩn của Chủ trọ.',
-      selected.includes('GoAnTin') ? 'Không chọn cùng Gỡ ẩn tin.' : null,
+      roomAction !== null && selected.includes(roomAction)
+        ? `Không chọn cùng ${COMPLAINT_ACTION_LABELS[roomAction]}.`
+        : null,
     )
   }
   if (isLandlordAccused) {
