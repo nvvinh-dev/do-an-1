@@ -422,7 +422,7 @@ public class ComplaintAdminService
         {
             return ServiceResult.Fail(
                 StatusCodes.Status422UnprocessableEntity,
-                "Không chọn Gỡ ẩn tin cùng lúc với Ẩn tin hoặc Gỡ ẩn mọi tin.");
+                "Chỉ chọn được một trong ba biện pháp Ẩn tin, Gỡ ẩn tin, Gỡ ẩn mọi tin.");
         }
 
         var trimmedNote = note.Trim();

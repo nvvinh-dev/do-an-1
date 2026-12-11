@@ -226,11 +226,13 @@ public class Complaint
         return null;
     }
 
-    /// <summary>Các cặp biện pháp trái nhau hoặc trùng việc, không chọn cùng lúc được (api-design mục 19).</summary>
+    /// <summary>
+    /// Ẩn tin, Gỡ ẩn tin và Gỡ ẩn mọi tin trái nhau hoặc trùng việc từng đôi một, chỉ chọn được một (api-design mục 19).
+    /// </summary>
     public static bool HasConflictingActions(IReadOnlyCollection<ComplaintResolutionAction> actions)
-        => actions.Contains(ComplaintResolutionAction.GoAnTin)
-           && (actions.Contains(ComplaintResolutionAction.AnTin)
-               || actions.Contains(ComplaintResolutionAction.GoAnMoiTin));
+        => actions.Count(a => a is ComplaintResolutionAction.AnTin
+            or ComplaintResolutionAction.GoAnTin
+            or ComplaintResolutionAction.GoAnMoiTin) > 1;
 
     /// <summary>ChoBoSung quá 168 giờ → DaDong; lần yêu cầu đang chờ giữ nguyên, không có phần bổ sung.</summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="ShouldAutoClose"/> sai — lỗi lập trình.</exception>

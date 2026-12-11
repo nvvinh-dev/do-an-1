@@ -1033,7 +1033,8 @@ public class PropertyService
             .OrderBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
-        // Lọc trên entity như Ẩn mọi tin, để thấy cả thay đổi chưa lưu của biện pháp chạy trước trong cùng lần xử lý.
+        // Không gỡ nhầm phòng vừa bị ẩn trong cùng lần xử lý: Ẩn tin không chọn cùng biện pháp này được
+        // (Complaint.HasConflictingActions).
         foreach (var room in rooms.Where(r => r.CanBeUnhiddenByAdmin))
         {
             var previous = room.VisibilityStatus;

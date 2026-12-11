@@ -255,6 +255,7 @@ public class ComplaintLifecycleTests
     [Theory]
     [InlineData(ComplaintResolutionAction.AnTin, ComplaintResolutionAction.GoAnTin, true)]
     [InlineData(ComplaintResolutionAction.GoAnMoiTin, ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.AnTin, ComplaintResolutionAction.GoAnMoiTin, true)]
     [InlineData(ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.GoAnTin, false)]
     [InlineData(ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.KhoaTaiKhoan, false)]
     public void HasConflictingActions_CapTraiNhau(
