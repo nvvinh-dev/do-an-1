@@ -49,6 +49,65 @@ export interface ComplaintUser {
   fullName: string
 }
 
+/** Query của `GET /complaints` (S3); bỏ trống `status` là mọi trạng thái. */
+export interface ComplaintListParams {
+  status?: ComplaintStatus
+  page: number
+}
+
+/** Một dòng của `GET /complaints` (S3). */
+export interface ComplaintListItem {
+  id: number
+  category: ComplaintCategory
+  targetType: ComplaintTargetType
+  targetId: number
+  /** Server ghép để hiển thị, ví dụ "Hóa đơn #88 · Phòng A101 · Nhà trọ Hoa Sen". */
+  targetLabel: string
+  status: ComplaintStatus
+  createdAt: string
+}
+
+/** Một lần Admin yêu cầu bổ sung ở góc nhìn người gửi; phần bổ sung là `null` khi chưa bổ sung. */
+export interface ComplaintSupplement {
+  id: number
+  requestNote: string
+  requestedAt: string
+  responseText: string | null
+  respondedAt: string | null
+  images: ComplaintImage[]
+}
+
+/** Response của `GET /complaints/{id}` (S3) và của `POST /complaints`. Không có tên hay email của Admin. */
+export interface ComplaintDetail extends ComplaintListItem {
+  description: string
+  acceptedAt: string | null
+  /** Ảnh gửi lúc tạo; ảnh của từng lần bổ sung nằm trong `supplements`. */
+  images: ComplaintImage[]
+  /** Cũ trước. */
+  supplements: ComplaintSupplement[]
+  /** Hạn bổ sung, chỉ có khi `ChoBoSung`. */
+  supplementDeadline: string | null
+  resolutionNote: string | null
+  resolutionActions: ComplaintResolutionAction[] | null
+  resolvedAt: string | null
+  closedAt: string | null
+}
+
+/** Body của `POST /complaints`: mô tả 1–2000 ký tự, tối đa 5 ảnh `AnhKhieuNai` theo thứ tự hiển thị. */
+export interface SubmitComplaintRequest {
+  targetType: ComplaintTargetType
+  targetId: number
+  category: ComplaintCategory
+  description: string
+  imagePaths: string[]
+}
+
+/** Body của `POST /complaints/{id}/supplement`: nội dung 1–2000 ký tự, tối đa 5 ảnh `AnhKhieuNai`. */
+export interface SupplementComplaintRequest {
+  responseText: string
+  imagePaths: string[]
+}
+
 /** Query của `GET /admin/complaints`; `status` gửi lặp lại, bỏ trống là mọi trạng thái. */
 export interface AdminComplaintListParams {
   status?: readonly ComplaintStatus[]
@@ -58,14 +117,7 @@ export interface AdminComplaintListParams {
 }
 
 /** Một dòng của `GET /admin/complaints`. */
-export interface AdminComplaintListItem {
-  id: number
-  category: ComplaintCategory
-  targetType: ComplaintTargetType
-  targetId: number
-  targetLabel: string
-  status: ComplaintStatus
-  createdAt: string
+export interface AdminComplaintListItem extends ComplaintListItem {
   complainant: ComplaintUser
   /** `null` khi Chủ trọ xin xem xét lại tin của mình. */
   accused: ComplaintUser | null
@@ -84,35 +136,20 @@ export interface ComplaintAccused extends ComplaintParty {
   hasOpenObligations: boolean | null
 }
 
-/** Một lần Admin yêu cầu bổ sung; phần người gửi bổ sung là `null` khi chưa có. */
-export interface AdminComplaintSupplement {
-  id: number
-  requestNote: string
-  requestedAt: string
+/** Một lần Admin yêu cầu bổ sung, kèm Admin đã yêu cầu. */
+export interface AdminComplaintSupplement extends ComplaintSupplement {
   requestedBy: ComplaintUser
-  responseText: string | null
-  respondedAt: string | null
-  images: ComplaintImage[]
 }
 
-/** Response của `GET /admin/complaints/{id}`. */
-export interface AdminComplaintDetail extends Omit<AdminComplaintListItem, 'complainant' | 'accused'> {
-  description: string
+/** Response của `GET /admin/complaints/{id}`: như của người gửi, thêm hai bên và Admin đã thao tác. */
+export interface AdminComplaintDetail extends Omit<ComplaintDetail, 'supplements'> {
   /** Chỉ có khi `targetType` là `Room`. */
   targetRoomVisibilityStatus: RoomVisibilityStatus | null
   complainant: ComplaintParty
   accused: ComplaintAccused | null
-  acceptedAt: string | null
   acceptedBy: ComplaintUser | null
-  images: ComplaintImage[]
   supplements: AdminComplaintSupplement[]
-  /** Hạn bổ sung, chỉ có khi `ChoBoSung`. */
-  supplementDeadline: string | null
-  resolutionNote: string | null
-  resolutionActions: ComplaintResolutionAction[] | null
-  resolvedAt: string | null
   resolvedBy: ComplaintUser | null
-  closedAt: string | null
 }
 
 /**

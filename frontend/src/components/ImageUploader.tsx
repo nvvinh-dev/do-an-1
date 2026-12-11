@@ -19,6 +19,7 @@ const DEFAULT_IMAGE_LABELS: Record<UploadPurpose, string> = {
   MinhChungThanhToan: 'Ảnh minh chứng thanh toán',
   AnhHuHong: 'Ảnh hư hỏng',
   AnhSuCo: 'Ảnh sự cố',
+  AnhKhieuNai: 'Ảnh khiếu nại',
 }
 
 interface ImageUploaderProps {
