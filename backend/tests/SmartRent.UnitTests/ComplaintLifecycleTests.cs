@@ -255,6 +255,7 @@ public class ComplaintLifecycleTests
     [Theory]
     [InlineData(ComplaintResolutionAction.AnTin, ComplaintResolutionAction.GoAnTin, true)]
     [InlineData(ComplaintResolutionAction.GoAnMoiTin, ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.AnTin, ComplaintResolutionAction.GoAnMoiTin, true)]
     [InlineData(ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.GoAnTin, false)]
     [InlineData(ComplaintResolutionAction.CanhCao, ComplaintResolutionAction.KhoaTaiKhoan, false)]
     public void HasConflictingActions_CapTraiNhau(
@@ -265,6 +266,17 @@ public class ComplaintLifecycleTests
         Assert.Equal(conflicting, Complaint.HasConflictingActions([first, second]));
         Assert.Equal(conflicting, Complaint.HasConflictingActions([second, first]));
     }
+
+    [Theory]
+    [InlineData(ComplaintResolutionAction.CanhCao, false)]
+    [InlineData(ComplaintResolutionAction.KhoaTaiKhoan, false)]
+    [InlineData(ComplaintResolutionAction.AnTin, true)]
+    [InlineData(ComplaintResolutionAction.GoAnTin, true)]
+    [InlineData(ComplaintResolutionAction.AnMoiTin, true)]
+    [InlineData(ComplaintResolutionAction.GoAnMoiTin, true)]
+    [InlineData(ComplaintResolutionAction.ThuHoiVaiTroChuTro, true)]
+    public void TouchesRooms_TheoTungBienPhap(ComplaintResolutionAction action, bool touches)
+        => Assert.Equal(touches, Complaint.TouchesRooms([action]));
 
     public static TheoryData<ComplaintStatus> AllStatuses => new(Enum.GetValues<ComplaintStatus>());
 
