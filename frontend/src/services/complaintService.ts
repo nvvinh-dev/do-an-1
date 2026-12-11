@@ -11,7 +11,11 @@ import type { PagedResponse } from '@/types/paginationTypes'
 // Khiếu nại phía người gửi (S3, docs/api-design.md mục 19). Khiếu nại không phải của mình trả `404`.
 
 export async function getComplaints(params: ComplaintListParams): Promise<PagedResponse<ComplaintListItem>> {
-  const response = await api.get<PagedResponse<ComplaintListItem>>('/complaints', { params })
+  const response = await api.get<PagedResponse<ComplaintListItem>>('/complaints', {
+    params,
+    // `status` lặp lại (`status=A&status=B`) như ASP.NET đọc mảng; mặc định axios viết `status[]=A`.
+    paramsSerializer: { indexes: null },
+  })
   return response.data
 }
 

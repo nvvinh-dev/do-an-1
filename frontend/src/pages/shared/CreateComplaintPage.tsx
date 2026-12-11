@@ -241,10 +241,10 @@ function ComplaintForm({ target, defaultCategory }: ComplaintFormProps) {
       )}
 
       <ApiErrorAlert error={submitMutation.error} />
-      {/* Tạm mở danh sách không lọc: lựa chọn Đang mở (`?status=open`) cần API nhận `status` lặp lại. */}
+      {/* Khiếu nại đang mở cho đối tượng này nằm trong lựa chọn Đang mở của S3. */}
       {isDuplicate && (
         <Button asChild variant="outline" className="self-start">
-          <Link to="/complaints">Xem khiếu nại của tôi</Link>
+          <Link to="/complaints?status=open">Xem khiếu nại đang mở</Link>
         </Button>
       )}
 
