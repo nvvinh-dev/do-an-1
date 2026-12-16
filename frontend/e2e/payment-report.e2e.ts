@@ -66,8 +66,7 @@ async function rejectLeftoverReport(request: APIRequestContext): Promise<Invoice
 }
 
 async function logout(page: Page) {
-  await page.getByRole('button', { name: 'Tài khoản' }).click()
-  await page.getByRole('menuitem', { name: 'Đăng xuất' }).click()
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click()
   await expect(page).toHaveURL(/\/login/)
 }
 
