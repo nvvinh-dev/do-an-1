@@ -1,7 +1,8 @@
-import { DoorOpen, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import MoneyText from '@/components/MoneyText'
+import PropertyCoverImage from '@/components/PropertyCoverImage'
 import StatusBadge from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -24,7 +25,7 @@ export default function PropertyRoomList({ propertyId, isArchived }: { propertyI
   return (
     <section className="flex flex-col gap-4" aria-labelledby="rooms-heading">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <h2 id="rooms-heading" className="text-lg font-semibold">
+        <h2 id="rooms-heading" className="text-lg font-bold">
           Danh sách phòng
         </h2>
         {!isArchived && (
@@ -98,7 +99,7 @@ function RoomList({ rooms }: { rooms: RoomListItem[] }) {
             >
               <RoomCover room={room} />
               <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <span className="font-medium wrap-anywhere">{room.code}</span>
+                <span className="font-semibold wrap-anywhere">{room.code}</span>
                 <MoneyText amount={room.rentPrice} />
                 <span className="text-sm text-muted-foreground">
                   {room.area.toLocaleString('vi-VN')} m² · {room.maxOccupants} người
@@ -109,7 +110,7 @@ function RoomList({ rooms }: { rooms: RoomListItem[] }) {
           </li>
         ))}
       </ul>
-      <div className="hidden rounded-xl border bg-card shadow-sm md:block">
+      <div className="hidden overflow-hidden rounded-xl border bg-card shadow-sm md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -127,7 +128,7 @@ function RoomList({ rooms }: { rooms: RoomListItem[] }) {
                     <div className="flex min-w-0 flex-col gap-1">
                       <Link
                         to={`/landlord/rooms/${room.id}`}
-                        className="font-medium wrap-anywhere underline-offset-4 hover:underline"
+                        className="font-semibold wrap-anywhere underline-offset-4 hover:underline"
                       >
                         {room.code}
                       </Link>
@@ -167,16 +168,13 @@ function RoomStatuses({ room }: { room: RoomListItem }) {
 }
 
 function RoomCover({ room }: { room: RoomListItem }) {
-  return room.coverImageUrl ? (
-    <img
+  return (
+    <PropertyCoverImage
       src={room.coverImageUrl}
       alt={`Ảnh đại diện phòng ${room.code}`}
-      className="size-14 shrink-0 rounded-lg object-cover"
-      loading="lazy"
+      aspect="square"
+      missingText={`Phòng ${room.code} chưa có ảnh`}
+      className="size-14 shrink-0 rounded-lg"
     />
-  ) : (
-    <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-      <DoorOpen className="size-5" aria-hidden="true" />
-    </div>
   )
 }

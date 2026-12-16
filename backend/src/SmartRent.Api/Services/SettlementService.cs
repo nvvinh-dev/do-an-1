@@ -281,7 +281,8 @@ public class SettlementService
         await transaction.CommitAsync(cancellationToken);
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr: null, includeFilePaths: true, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice, paymentQr: null, includeFilePaths: true, gatewayPaymentAvailable: false, cancellationToken));
     }
 
     /// <summary>
@@ -366,7 +367,8 @@ public class SettlementService
         await _db.SaveChangesAsync(cancellationToken);
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(settlementInvoice, paymentQr: null, includeFilePaths: true, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                settlementInvoice, paymentQr: null, includeFilePaths: true, gatewayPaymentAvailable: false, cancellationToken));
     }
 
     /// <summary>FR-57: Chủ trọ gửi bảng thanh lý đang ở Nháp cho người thuê xác nhận; người thuê nhận thông báo.</summary>

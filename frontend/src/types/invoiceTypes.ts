@@ -48,6 +48,8 @@ export interface InvoiceListParams {
   month?: string
   propertyId?: number
   type?: InvoiceType
+  /** `urgency`: quá hạn trước, rồi còn phải trả theo hạn gần nhất, còn lại kỳ mới trước; bỏ trống thì kỳ mới trước. */
+  sortBy?: 'urgency'
   page?: number
 }
 
@@ -71,16 +73,26 @@ export interface InvoiceLine {
 
 export type PaymentReportStatus = 'ChoXacNhan' | 'DaXacNhan' | 'TuChoiXacNhan'
 
-/** Một lượt người thuê báo đã thanh toán. */
+/**
+ * Nguồn của lượt thanh toán: `BaoTay` là người thuê tự báo kèm ảnh minh chứng; `CongThanhToan` do hệ thống ghi khi
+ * người thuê trả qua cổng thanh toán giả lập, đã ở `DaXacNhan` từ đầu (BR-29, docs/api-design.md mục 9.2).
+ */
+export type PaymentReportSource = 'BaoTay' | 'CongThanhToan'
+
+/** Một lượt thanh toán của hóa đơn: người thuê tự báo, hoặc trả qua cổng. */
 export interface PaymentReport {
   id: number
+  source: PaymentReportSource
   reportedAmount: number
-  proofImageUrl: string
+  /** `null` với lượt `CongThanhToan`. */
+  proofImageUrl: string | null
   reportedAt: string
   status: PaymentReportStatus
   confirmedAmount: number | null
   confirmedAt: string | null
   rejectReason: string | null
+  /** Mã giao dịch của lượt `CongThanhToan`; `null` với lượt `BaoTay`. */
+  paymentCode: string | null
 }
 
 /**
@@ -121,6 +133,11 @@ export interface InvoiceDetail {
   lines: InvoiceLine[]
   paymentReports: PaymentReport[]
   paymentQr: PaymentQr | null
+  /**
+   * `true` khi Người thuê đứng tên trả được phần còn phải trả qua cổng — đúng điều kiện `POST /payments` nhận với
+   * `invoiceId`; không phụ thuộc việc Chủ trọ đã khai báo tài khoản nhận tiền (docs/api-design.md mục 9.2).
+   */
+  gatewayPaymentAvailable: boolean
   /** Bốn trường sau chỉ có với hóa đơn thanh lý. `sentAt` là lần gửi gần nhất — mốc 7 ngày tự chốt. */
   sentAt: string | null
   tenantConfirmedAt: string | null
@@ -147,6 +164,64 @@ export interface PeriodicInvoiceRequest {
   electricityMeterPhotoPath: string | null
   waterMeterPhotoPath: string | null
   adjustmentLines: InvoiceAdjustmentLineRequest[]
+}
+
+/**
+ * `GET /contracts/{contractId}/invoices/next-period`: kỳ và chỉ số cũ của hóa đơn định kỳ sắp lập (docs/api-design.md
+ * mục 9). Ngày thuần `YYYY-MM-DD`; `daysCharged` nhỏ hơn `daysInMonth` khi kỳ không trọn tháng.
+ */
+export interface NextInvoicePeriod {
+  periodStart: string
+  periodEnd: string
+  daysCharged: number
+  daysInMonth: number
+  previousElectricityIndex: number
+  previousWaterIndex: number
+}
+
+/**
+ * `POST /contracts/{contractId}/invoices/preview`: cách tính do server tính thử, không lưu. Cùng tên trường với
+ * `InvoiceDetail`; `adjustmentAmount` là tổng các dòng điều chỉnh.
+ */
+export interface InvoicePreview {
+  periodStart: string
+  periodEnd: string
+  daysCharged: number
+  daysInMonth: number
+  previousElectricityIndex: number
+  currentElectricityIndex: number
+  electricityUnitPrice: number
+  electricityAmount: number
+  previousWaterIndex: number
+  currentWaterIndex: number
+  waterUnitPrice: number
+  waterAmount: number
+  rentAmount: number
+  serviceFees: { name: string; amount: number }[]
+  serviceFeeAmount: number
+  adjustmentAmount: number
+  totalAmount: number
+}
+
+/**
+ * Một dòng của `GET /invoices/billing-queue` (docs/api-design.md mục 9, màn L12). Hợp đồng lập được hóa đơn định kỳ
+ * hôm nay có kỳ và chỉ số cũ như `next-period`, `draftInvoiceId` là `null`; hợp đồng còn hóa đơn định kỳ nháp có
+ * `draftInvoiceId`, sáu trường kỳ và chỉ số cũ là `null`.
+ */
+export interface BillingQueueItem {
+  contractId: number
+  roomCode: string
+  propertyName: string
+  tenantName: string
+  electricityUnitPrice: number
+  waterUnitPrice: number
+  periodStart: string | null
+  periodEnd: string | null
+  daysCharged: number | null
+  daysInMonth: number | null
+  previousElectricityIndex: number | null
+  previousWaterIndex: number | null
+  draftInvoiceId: number | null
 }
 
 /** Body của `POST /invoices/{id}/payment-reports`: số đồng nguyên và ảnh minh chứng (`MinhChungThanhToan`). */

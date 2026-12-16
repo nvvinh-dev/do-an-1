@@ -161,6 +161,28 @@ builder.Services.AddRateLimiter(options =>
                 PermitLimit = 60,
                 Window = TimeSpan.FromMinutes(1)
             }));
+
+    // Endpoint gọi AI đều cần đăng nhập; mỗi endpoint một bộ đếm riêng theo tài khoản (FR-122).
+    options.AddPolicy(RateLimitPolicies.Ai, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetUserId(context) is { } userId
+                ? $"{GetRouteTemplate(context)}|user:{userId}"
+                : $"{GetRouteTemplate(context)}|ip:{GetClientIp(context)}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromHours(1)
+            }));
+
+    // Cổng thanh toán gửi kết quả về không kèm token, nên chỉ đếm được theo IP (security-design.md mục 6).
+    options.AddPolicy(RateLimitPolicies.PaymentIpn, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetClientIp(context),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1)
+            }));
 });
 
 // ------------------------------------------------- Service nghiệp vụ
@@ -176,10 +198,23 @@ builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<SettlementService>();
 builder.Services.AddScoped<InvoiceService>();
 builder.Services.AddScoped<InvoiceDetailBuilder>();
+builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<PropertyService>();
 builder.Services.AddScoped<RoomSearchService>();
+builder.Services.AddScoped<NaturalRoomSearchService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<MaintenanceRequestService>();
+builder.Services.AddScoped<RoommateProfileService>();
+builder.Services.AddScoped<RoommateConnectionService>();
+builder.Services.AddScoped<AssistantService>();
+builder.Services.AddScoped<RoommateMatchExplanationService>();
+builder.Services.AddScoped<ComplaintTargetLabelBuilder>();
+builder.Services.AddScoped<ComplaintTargetBuilder>();
+builder.Services.AddScoped<ComplaintService>();
+builder.Services.AddScoped<ComplaintAdminService>();
 builder.Services.AddSingleton<LocationCatalog>();
+builder.Services.AddSingleton<SchoolCatalog>();
+builder.Services.AddSingleton<AssistantGuide>();
 
 // Tác vụ định kỳ chạy mỗi giờ trong tiến trình API — docs/architecture.md mục 7.
 builder.Services.AddHostedService<ScheduledTaskRunner>();
@@ -231,8 +266,11 @@ var app = builder.Build();
 // Tạo 3 vai trò, tài khoản Admin đầu tiên và danh mục tiện ích nếu chưa có.
 await DatabaseSeeder.SeedAsync(app.Services);
 
-// Nạp danh mục tỉnh/thành – phường/xã ngay khi khởi động: thiếu hoặc hỏng file thì dừng luôn (README mục 12.1).
+// Nạp danh mục tỉnh/thành – phường/xã, danh mục trường và file hỏi đáp của trợ lý ngay khi khởi động: thiếu hoặc hỏng
+// file thì dừng luôn (README mục 12.1).
 app.Services.GetRequiredService<LocationCatalog>();
+app.Services.GetRequiredService<SchoolCatalog>();
+app.Services.GetRequiredService<AssistantGuide>();
 
 // ------------------------------------------------------------ Pipeline
 app.UseSerilogRequestLogging();

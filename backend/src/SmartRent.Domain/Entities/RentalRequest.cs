@@ -115,8 +115,8 @@ public class RentalRequest
 
     /// <summary>
     /// Hệ thống từ chối một yêu cầu còn Chờ duyệt vì phòng không còn cho thuê được, với lý do do hệ thống sinh:
-    /// BR-06 (phòng vừa được duyệt cho yêu cầu khác) và FR-20 (phòng hoặc khu trọ bị lưu trữ). Từ chối cả yêu cầu
-    /// đã quá 168 giờ mà tác vụ định kỳ chưa chuyển Hết hạn.
+    /// BR-06 (phòng vừa được duyệt cho yêu cầu khác), FR-20 (phòng hoặc khu trọ bị lưu trữ) và FR-167 (tin của phòng
+    /// bị Admin ẩn). Từ chối cả yêu cầu đã quá 168 giờ mà tác vụ định kỳ chưa chuyển Hết hạn.
     /// </summary>
     /// <exception cref="InvalidOperationException">Gọi khi yêu cầu không ở Chờ duyệt — lỗi lập trình.</exception>
     public void RejectBySystem(string reason, DateTimeOffset now)
@@ -126,6 +126,26 @@ public class RentalRequest
         Status = RentalRequestStatus.TuChoi;
         RejectReason = reason;
         ProcessedAt = now;
+    }
+
+    /// <summary>
+    /// FR-168: Chủ trọ bị thu hồi vai trò thì yêu cầu Chờ duyệt và Đã duyệt của phòng chuyển Từ chối với lý do do hệ
+    /// thống sinh. Không xét hạn: yêu cầu đã quá 168 giờ hoặc 72 giờ mà tác vụ định kỳ chưa chuyển Hết hạn cũng bị từ chối.
+    /// </summary>
+    /// <returns><c>true</c> khi yêu cầu ở Đã duyệt: phòng đang giữ chỗ cho yêu cầu này phải trở lại Trống.</returns>
+    /// <exception cref="InvalidOperationException">Gọi khi yêu cầu không ở Chờ duyệt, Đã duyệt — lỗi lập trình.</exception>
+    public bool RejectOnLandlordRevoked(string reason, DateTimeOffset now)
+    {
+        EnsureAllowed(
+            Status is RentalRequestStatus.ChoDuyet or RentalRequestStatus.DaDuyet, nameof(RejectOnLandlordRevoked));
+
+        var wasApproved = Status == RentalRequestStatus.DaDuyet;
+
+        Status = RentalRequestStatus.TuChoi;
+        RejectReason = reason;
+        ProcessedAt = now;
+
+        return wasApproved;
     }
 
     /// <summary>FR-27: người thuê rút yêu cầu — chuyển Đã hủy.</summary>

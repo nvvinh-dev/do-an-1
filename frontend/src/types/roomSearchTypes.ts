@@ -89,3 +89,26 @@ export interface PublicRoomDetail {
   room: PublicRoom
   property: PublicProperty
 }
+
+/**
+ * `filters` của `POST /rooms/search/interpret` (docs/api-design.md mục 16): chỉ có các tham số câu hỏi
+ * nhắc tới, mọi giá trị server đã kiểm tra như tham số của `GET /rooms/search`.
+ */
+export interface InterpretedRoomSearchFilters {
+  minPrice?: number
+  maxPrice?: number
+  minArea?: number
+  maxArea?: number
+  city?: string
+  ward?: string
+  amenityIds?: number[]
+  minOccupants?: number
+  sortBy?: string
+  sortDirection?: string
+}
+
+/** Response của `POST /rooms/search/interpret`; `unsupported` là các ý chưa chuyển được thành bộ lọc (FR-125). */
+export interface InterpretRoomSearchResponse {
+  filters: InterpretedRoomSearchFilters
+  unsupported: string[]
+}

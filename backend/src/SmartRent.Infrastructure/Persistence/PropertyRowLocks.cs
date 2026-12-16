@@ -47,7 +47,21 @@ public static class PropertyRowLocks
             $"SELECT 1 FROM rooms WHERE property_id = {propertyId} ORDER BY id FOR UPDATE",
             cancellationToken);
 
-    private static async Task ExecuteLockAsync(
+    /// <summary>Mọi khu trọ rồi mọi phòng của một Chủ trọ, theo id (Admin ẩn, gỡ ẩn tin hoặc thu hồi vai trò Chủ trọ).</summary>
+    public static async Task LockPropertiesAndRoomsOfLandlordAsync(
+        this AppDbContext db,
+        long landlordUserId,
+        CancellationToken cancellationToken)
+    {
+        await db.ExecuteLockAsync(
+            $"SELECT 1 FROM properties WHERE landlord_user_id = {landlordUserId} ORDER BY id FOR UPDATE",
+            cancellationToken);
+        await db.ExecuteLockAsync(
+            $"SELECT 1 FROM rooms WHERE property_id IN (SELECT id FROM properties WHERE landlord_user_id = {landlordUserId}) ORDER BY id FOR UPDATE",
+            cancellationToken);
+    }
+
+    internal static async Task ExecuteLockAsync(
         this AppDbContext db,
         FormattableString sql,
         CancellationToken cancellationToken)

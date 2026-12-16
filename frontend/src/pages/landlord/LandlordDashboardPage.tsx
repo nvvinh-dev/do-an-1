@@ -1,29 +1,75 @@
-import { Building2, ChevronRight } from 'lucide-react'
+import {
+  BadgeCheck,
+  ChevronRight,
+  DoorClosed,
+  DoorOpen,
+  KeyRound,
+  Plus,
+  ReceiptText,
+  Wallet,
+  Wrench,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
-import MoneyText from '@/components/MoneyText'
+import CompactMoneyText from '@/components/CompactMoneyText'
+import EmptyIllustration from '@/components/EmptyIllustration'
 import PageHeader from '@/components/PageHeader'
+import PendingActionList, { type PendingActionItem } from '@/components/PendingActionList'
+import PropertyCard from '@/components/PropertyCard'
+import QuickActionList, { type QuickAction } from '@/components/QuickActionList'
 import RevenueBars from '@/components/RevenueBars'
-import RoomCountsSummary from '@/components/RoomCountsSummary'
+import StatCard from '@/components/StatCard'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useLandlordDashboard } from '@/hooks/useLandlordDashboard'
-import { cn } from '@/lib/utils'
+import { usePropertyList } from '@/hooks/usePropertyList'
 import type { LandlordDashboard } from '@/types/dashboardTypes'
+import { formatCurrency } from '@/utils/formatCurrency'
+import { formatGreetingDate } from '@/utils/formatGreetingDate'
 import { formatMonth } from '@/utils/formatMonth'
+import { formatPercentChange, getMonthOverMonthChange } from '@/utils/getMonthOverMonthChange'
+import { getOccupancyPercent } from '@/utils/getOccupancyPercent'
+import { sumPendingActions } from '@/utils/sumPendingActions'
+
+const NEW_PROPERTY_PATH = '/landlord/properties/new'
+/** Số thẻ khu trọ tối đa trên Tổng quan; xem hết ở L2. */
+const MAX_PROPERTY_CARDS = 4
 
 /**
- * L1 — Tổng quan của Chủ trọ (docs/frontend-screens.md mục 6): việc cần xử lý, số phòng theo trạng
- * thái, hóa đơn chưa thu và doanh thu 6 tháng. Mọi số do server tính (docs/api-design.md mục 12).
+ * L1 — Tổng quan của Chủ trọ (docs/frontend-screens.md mục 6; bố cục ở docs/design-system.md mục 5):
+ * lời chào, bốn chỉ số, việc cần xử lý, khu trọ có ảnh, doanh thu 6 tháng và thao tác nhanh. Số liệu từ
+ * `GET /dashboard/landlord`, khu trọ từ `GET /properties`; hai query tải và báo lỗi riêng. Tỷ lệ lấp đầy
+ * và mức so với tháng trước chỉ là phép tính hiển thị trên số server trả.
  */
 export default function LandlordDashboardPage() {
   const dashboardQuery = useLandlordDashboard()
+  const { data: user } = useCurrentUser()
+  const pendingTotal = dashboardQuery.data ? sumPendingActions(dashboardQuery.data.pendingActions) : null
 
   return (
     <section className="flex flex-col gap-6">
-      <PageHeader title="Tổng quan" description="Việc cần xử lý, phòng, hóa đơn và doanh thu của các khu trọ." />
+      <PageHeader
+        greeting={formatGreetingDate()}
+        title={user ? `Chào ${user.fullName}` : 'Tổng quan'}
+        description={
+          pendingTotal === null
+            ? 'Việc cần xử lý, phòng, hóa đơn và doanh thu của các khu trọ.'
+            : pendingTotal === 0
+              ? 'Không có việc nào đang chờ bạn.'
+              : `Hôm nay có ${pendingTotal} việc cần bạn xử lý.`
+        }
+        action={
+          <Button asChild size="page">
+            <Link to={NEW_PROPERTY_PATH}>
+              <Plus />
+              Thêm khu trọ
+            </Link>
+          </Button>
+        }
+      />
 
       {dashboardQuery.isPending ? (
         <DashboardSkeleton />
@@ -43,138 +89,312 @@ export default function LandlordDashboardPage() {
 }
 
 function DashboardContent({ dashboard }: { dashboard: LandlordDashboard }) {
-  const { pendingActions, roomCounts, unpaidInvoices, monthlyRevenue } = dashboard
-
   return (
     <>
-      <DashboardSection title="Việc cần xử lý">
-        {/* Bộ lọc nằm trên query của URL để danh sách mở đúng trạng thái (docs/frontend-screens.md mục 8.3). */}
-        <ul className="grid gap-3 sm:grid-cols-3">
-          <PendingActionLink
-            to="/landlord/rental-requests?status=ChoDuyet"
-            label="Yêu cầu thuê chờ duyệt"
-            count={pendingActions.rentalRequests}
-          />
-          <PendingActionLink
-            to="/landlord/invoices?status=ChoXacNhan"
-            label="Báo thanh toán chờ xác nhận"
-            count={pendingActions.paymentReports}
-          />
-          <PendingActionLink
-            to="/landlord/contracts?status=ChoNhanCoc"
-            label="Hợp đồng chờ nhận cọc"
-            count={pendingActions.contractsAwaitingDeposit}
-          />
-        </ul>
-      </DashboardSection>
-
-      <DashboardSection title="Phòng" description="Không tính phòng đã lưu trữ.">
-        {roomCounts.total === 0 ? <NoRoomsEmpty /> : <RoomCountsSummary counts={roomCounts} variant="tiles" />}
-      </DashboardSection>
-
-      <DashboardSection title="Hóa đơn chưa thu">
-        <Link
-          to="/landlord/invoices"
-          className="flex items-center justify-between gap-4 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:bg-muted/50 md:p-6"
-        >
-          <div className="flex min-w-0 flex-col gap-1">
-            <MoneyText amount={unpaidInvoices.amount} className="text-2xl font-semibold" />
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {unpaidInvoices.count === 0 ? 'Không có hóa đơn nào còn phải thu' : `${unpaidInvoices.count} hóa đơn còn phải thu`}
-            </span>
-          </div>
-          <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-            Xem hóa đơn
-            <ChevronRight className="size-4" />
-          </span>
-        </Link>
-      </DashboardSection>
-
-      <DashboardSection
-        title="Doanh thu 6 tháng"
-        description={revenueDescription(monthlyRevenue.map((month) => month.month))}
-      >
-        <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm md:p-6">
-          <RevenueBars months={monthlyRevenue} />
-          {monthlyRevenue.every((month) => month.amount === 0) && (
-            <p className="text-sm text-muted-foreground">Chưa có khoản thu nào được xác nhận trong 6 tháng này.</p>
-          )}
+      <StatCards dashboard={dashboard} />
+      {/* Từ `xl` hai cột (từ `lg` sidebar đã chiếm 256px nên chưa đủ chỗ): cột chính là việc cần xử lý và khu trọ, cột phụ là doanh thu và thao tác nhanh. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <PendingActions dashboard={dashboard} />
+          <PropertiesSection />
         </div>
-      </DashboardSection>
+        <div className="flex min-w-0 flex-col gap-6">
+          <RevenuePanel dashboard={dashboard} />
+          <QuickActionList actions={QUICK_ACTIONS} />
+        </div>
+      </div>
     </>
   )
 }
 
-function revenueDescription(months: string[]): string {
-  const range = months.length > 0 ? ` Từ ${formatMonth(months[0])} đến ${formatMonth(months[months.length - 1])}.` : ''
-  return `Chỉ tính khoản đã xác nhận thu, không gồm tiền cọc.${range}`
+function StatCards({ dashboard }: { dashboard: LandlordDashboard }) {
+  const { roomCounts, unpaidInvoices, monthlyRevenue } = dashboard
+  const occupancy = getOccupancyPercent(roomCounts.dangThue, roomCounts.total)
+  const share = (count: number) => (roomCounts.total === 0 ? 0 : (count / roomCounts.total) * 100)
+
+  const currentMonth = monthlyRevenue.at(-1)
+  const previousMonth = monthlyRevenue.at(-2)
+  const change = currentMonth && previousMonth ? getMonthOverMonthChange(currentMonth.amount, previousMonth.amount) : null
+
+  return (
+    <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Chỉ số chính">
+      <li>
+        <StatCard
+          label="Phòng đang thuê"
+          icon={DoorClosed}
+          tint="teal"
+          value={roomCounts.dangThue}
+          valueSuffix={`/ ${roomCounts.total}`}
+          bar={[
+            { percent: share(roomCounts.dangThue), className: 'bg-chart-1' },
+            { percent: share(roomCounts.dangGiuCho), className: 'bg-chart-3' },
+          ]}
+          footnote={occupancy === null ? 'Chưa có phòng' : `Lấp đầy ${occupancy}%`}
+        />
+      </li>
+      <li>
+        <StatCard
+          label="Phòng trống"
+          icon={DoorOpen}
+          tint="sky"
+          value={roomCounts.trong}
+          footnote={`${roomCounts.dangGiuCho} giữ chỗ · ${roomCounts.baoTri} bảo trì`}
+        />
+      </li>
+      <li>
+        <StatCard
+          label="Chưa thu"
+          icon={ReceiptText}
+          tint="highlight"
+          value={<CompactMoneyText amount={unpaidInvoices.amount} />}
+          footnote={
+            unpaidInvoices.count === 0
+              ? 'Không có hóa đơn nào còn phải thu'
+              : `${unpaidInvoices.count} hóa đơn còn phải thu`
+          }
+          to="/landlord/invoices"
+        />
+      </li>
+      <li>
+        <StatCard
+          label={currentMonth ? `Thu tháng ${Number(currentMonth.month.split('-')[1])}` : 'Thu tháng này'}
+          icon={Wallet}
+          tint="amber"
+          value={<CompactMoneyText amount={currentMonth?.amount ?? 0} />}
+          footnote={
+            change === null || !previousMonth
+              ? 'Tháng trước chưa có khoản thu'
+              : `${formatPercentChange(change)} so với tháng ${Number(previousMonth.month.split('-')[1])}`
+          }
+          footnoteTone={change !== null && change > 0 ? 'success' : 'default'}
+        />
+      </li>
+    </ul>
+  )
 }
 
-function DashboardSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+/**
+ * Việc cần xử lý (docs/frontend-screens.md mục 6, docs/design-system.md mục 5), xếp theo luồng cho thuê: yêu cầu
+ * thuê → hợp đồng, cọc → hóa đơn → sự cố → trả phòng. Bộ lọc nằm trên query của URL để danh sách mở đúng trạng thái.
+ */
+function PendingActions({ dashboard }: { dashboard: LandlordDashboard }) {
+  const { pendingActions } = dashboard
+  const items: PendingActionItem[] = [
+    {
+      to: '/landlord/rental-requests?status=ChoDuyet',
+      count: pendingActions.rentalRequests,
+      title: 'Yêu cầu thuê chờ duyệt',
+      hint: 'Người thuê đang chờ bạn phản hồi',
+      verb: 'Duyệt',
+    },
+    {
+      to: '/landlord/rental-requests?status=DaDuyet',
+      count: pendingActions.approvedRentalRequests,
+      title: 'Yêu cầu đã duyệt chờ lập hợp đồng',
+      hint: 'Lập hợp đồng trước khi hết hạn giữ chỗ',
+      verb: 'Lập',
+    },
+    {
+      to: '/landlord/contracts?status=ChoNhanCoc',
+      count: pendingActions.contractsAwaitingDeposit,
+      title: 'Hợp đồng chờ nhận cọc',
+      hint: 'Xác nhận khi đã nhận tiền cọc',
+      verb: 'Xem',
+    },
+    {
+      to: '/landlord/invoices?status=ChoXacNhan',
+      count: pendingActions.paymentReports,
+      title: 'Báo thanh toán chờ xác nhận',
+      hint: 'Người thuê đã báo chuyển tiền',
+      verb: 'Xác nhận',
+    },
+    {
+      to: '/landlord/invoices/billing',
+      count: pendingActions.invoicesToCreate,
+      title: 'Hợp đồng cần lập hóa đơn tháng này',
+      hint: 'Chốt số điện nước rồi lập, phát hành hóa đơn',
+      verb: 'Lập',
+    },
+    {
+      to: '/landlord/invoices?status=QuaHan',
+      count: pendingActions.overdueInvoices,
+      title: 'Hóa đơn quá hạn',
+      hint: 'Đã qua hạn thanh toán mà chưa trả đủ',
+      verb: 'Xem',
+    },
+    {
+      to: '/landlord/maintenance-requests?status=Moi',
+      count: pendingActions.newMaintenanceRequests,
+      title: 'Sự cố mới',
+      hint: 'Người thuê vừa báo, chưa được tiếp nhận',
+      verb: 'Xử lý',
+    },
+    {
+      to: '/landlord/contracts?status=DangThanhLy',
+      count: pendingActions.settlementsToPrepare,
+      title: 'Hợp đồng cần xử lý thanh lý',
+      hint: 'Lập, gửi hoặc hoàn tất bảng thanh lý',
+      verb: 'Xử lý',
+    },
+    {
+      to: '/landlord/contracts?status=DaHuy',
+      count: pendingActions.depositsToRefund,
+      title: 'Khoản cọc cần hoàn',
+      hint: 'Hoàn tiền cọc rồi ghi nhận đã hoàn',
+      verb: 'Hoàn',
+    },
+  ]
+
+  return <PendingActionList items={items} />
+}
+
+function SectionTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-medium">{title}</h2>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {children}
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-lg font-bold">{title}</h2>
+      {action}
     </div>
   )
 }
 
-function PendingActionLink({ to, label, count }: { to: string; label: string; count: number }) {
+/** Khu trọ đang khai thác có ảnh; query riêng nên lỗi ở đây không làm mất phần còn lại của trang. */
+function PropertiesSection() {
+  const propertiesQuery = usePropertyList(false)
+  const properties = propertiesQuery.data ?? []
+
   return (
-    <li>
-      <Link
-        to={to}
-        className="flex h-full items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:bg-muted/50"
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className={cn('text-2xl font-semibold tabular-nums', count === 0 && 'text-muted-foreground')}>
-            {count}
-          </span>
-          <span className="text-sm text-muted-foreground">{label}</span>
+    <div className="flex flex-col gap-3">
+      <SectionTitle
+        title="Khu trọ của bạn"
+        action={
+          properties.length > 0 && (
+            <Link
+              to="/landlord/properties"
+              className="flex items-center gap-0.5 rounded-md text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Xem tất cả
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </Link>
+          )
+        }
+      />
+      {propertiesQuery.isPending ? (
+        <div className="grid gap-4 md:grid-cols-2" aria-busy="true" aria-label="Đang tải khu trọ">
+          {Array.from({ length: 2 }, (_, index) => (
+            <Skeleton key={index} className="h-72 rounded-xl" />
+          ))}
         </div>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-      </Link>
-    </li>
+      ) : propertiesQuery.isLoadingError ? (
+        <ApiErrorAlert error={propertiesQuery.error} onRetry={() => void propertiesQuery.refetch()} />
+      ) : (
+        <>
+          {propertiesQuery.isRefetchError && (
+            <ApiErrorAlert error={propertiesQuery.error} onRetry={() => void propertiesQuery.refetch()} />
+          )}
+          {properties.length === 0 ? (
+            <NoPropertiesEmpty />
+          ) : (
+            <ul className="grid gap-4 md:grid-cols-2">
+              {properties.slice(0, MAX_PROPERTY_CARDS).map((property) => (
+                <li key={property.id}>
+                  <PropertyCard property={property} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 
-function NoRoomsEmpty() {
+function NoPropertiesEmpty() {
   return (
-    <Empty className="border">
+    <Empty className="border bg-card">
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Building2 />
-        </EmptyMedia>
-        <EmptyTitle>Chưa có phòng nào đang khai thác</EmptyTitle>
+        <EmptyIllustration kind="house" />
+        <EmptyTitle>Chưa có khu trọ nào đang khai thác</EmptyTitle>
         <EmptyDescription>Thêm khu trọ và phòng để bắt đầu đăng tin cho thuê.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button asChild>
-          <Link to="/landlord/properties">Xem khu trọ</Link>
+          <Link to={NEW_PROPERTY_PATH}>
+            <Plus />
+            Thêm khu trọ
+          </Link>
         </Button>
       </EmptyContent>
     </Empty>
   )
 }
 
+function RevenuePanel({ dashboard }: { dashboard: LandlordDashboard }) {
+  const { monthlyRevenue, unpaidInvoices } = dashboard
+  const total = monthlyRevenue.reduce((sum, month) => sum + month.amount, 0)
+  const range =
+    monthlyRevenue.length > 0
+      ? ` Từ ${formatMonth(monthlyRevenue[0].month)} đến ${formatMonth(monthlyRevenue[monthlyRevenue.length - 1].month)}.`
+      : ''
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-bold">Doanh thu 6 tháng</h2>
+        <p className="text-2xl font-bold tracking-tight tabular-nums">{formatCurrency(total)}</p>
+        <p className="text-sm text-muted-foreground">Đã xác nhận thu, không gồm tiền cọc.{range}</p>
+      </div>
+      <RevenueBars months={monthlyRevenue} compactLabels className="h-44" />
+      {monthlyRevenue.every((month) => month.amount === 0) && (
+        <p className="text-sm text-muted-foreground">Chưa có khoản thu nào được xác nhận trong 6 tháng này.</p>
+      )}
+      <Link
+        to="/landlord/invoices"
+        className="flex items-center gap-3 rounded-lg bg-muted p-3 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-card text-primary">
+          <ReceiptText className="size-[18px]" strokeWidth={1.75} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-bold tabular-nums">{formatCurrency(unpaidInvoices.amount)}</span>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {unpaidInvoices.count === 0 ? 'Không có hóa đơn nào chưa thu' : `${unpaidInvoices.count} hóa đơn chưa thu`}
+          </span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
+    </div>
+  )
+}
+
+/** Lối tắt tới các màn đã có; không thêm hành động sản phẩm chưa hỗ trợ. */
+const QUICK_ACTIONS: QuickAction[] = [
+  { label: 'Thêm khu trọ', to: NEW_PROPERTY_PATH, icon: Plus },
+  { label: 'Duyệt yêu cầu thuê', to: '/landlord/rental-requests?status=ChoDuyet', icon: KeyRound },
+  { label: 'Xác nhận thanh toán', to: '/landlord/invoices?status=ChoXacNhan', icon: BadgeCheck },
+  { label: 'Xử lý sự cố', to: '/landlord/maintenance-requests', icon: Wrench },
+]
+
 function DashboardSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Đang tải tổng quan">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {Array.from({ length: 3 }, (_, index) => (
-          <Skeleton key={index} className="h-22 rounded-xl" />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-32 rounded-xl" />
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {Array.from({ length: 5 }, (_, index) => (
-          <Skeleton key={index} className="h-22 rounded-xl" />
-        ))}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-56 rounded-xl" />
+          <div className="grid gap-4 md:grid-cols-2">
+            <Skeleton className="h-72 rounded-xl" />
+            <Skeleton className="h-72 rounded-xl" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-52 rounded-xl" />
+        </div>
       </div>
-      <Skeleton className="h-24 rounded-xl" />
-      <Skeleton className="h-72 rounded-xl" />
     </div>
   )
 }

@@ -79,5 +79,10 @@ public class InvoiceListFilterValidator : AbstractValidator<InvoiceListFilter>
             .Must(month => Regex.IsMatch(month!, @"^\d{4}-\d{2}$") && InvoiceListFilter.TryParseMonth(month!, out _))
             .When(x => x.Month is not null)
             .WithMessage("Tháng phải có dạng YYYY-MM, ví dụ 2026-10.");
+
+        RuleFor(x => x.SortBy)
+            .Must(sortBy => string.Equals(sortBy, InvoiceListFilter.SortByUrgencyValue, StringComparison.OrdinalIgnoreCase))
+            .When(x => x.SortBy is not null)
+            .WithMessage("sortBy chỉ nhận urgency.");
     }
 }

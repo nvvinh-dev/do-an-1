@@ -34,8 +34,17 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<PaymentReport> PaymentReports => Set<PaymentReport>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<RoommateProfile> RoommateProfiles => Set<RoommateProfile>();
+    public DbSet<RoommateInvitation> RoommateInvitations => Set<RoommateInvitation>();
+    public DbSet<RoommateBlock> RoommateBlocks => Set<RoommateBlock>();
+    public DbSet<MaintenanceRequest> MaintenanceRequests => Set<MaintenanceRequest>();
+    public DbSet<MaintenanceRequestImage> MaintenanceRequestImages => Set<MaintenanceRequestImage>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<ComplaintSupplement> ComplaintSupplements => Set<ComplaintSupplement>();
+    public DbSet<ComplaintImage> ComplaintImages => Set<ComplaintImage>();
 
     /// <summary>Số tiền: numeric(14,2).</summary>
     private const string Money = "numeric(14,2)";
@@ -57,6 +66,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
         ConfigureContracts(builder);
         ConfigureInvoices(builder);
         ConfigureNotificationsAndAuditLogs(builder);
+        ConfigureRoommates(builder);
+        ConfigureMaintenanceRequests(builder);
+        ConfigureComplaints(builder);
     }
 
     // ------------------------------------------------------------- Identity
@@ -511,14 +523,37 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
 
         builder.Entity<PaymentReport>(entity =>
         {
-            entity.Property(p => p.ProofImageUrl).IsRequired();
+            entity.Property(p => p.Source).HasConversion<string>().IsRequired();
             entity.Property(p => p.Status).HasConversion<string>().IsRequired();
             entity.Property(p => p.ReportedAmount).HasColumnType(Money);
             entity.Property(p => p.ConfirmedAmount).HasColumnType(Money);
 
-            entity.ToTable(t => t.HasCheckConstraint(
-                "ck_payment_reports_status",
-                $"status IN ({EnumValues<PaymentReportStatus>()})"));
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_payment_reports_status",
+                    $"status IN ({EnumValues<PaymentReportStatus>()})");
+
+                t.HasCheckConstraint(
+                    "ck_payment_reports_source",
+                    $"source IN ({EnumValues<PaymentReportSource>()})");
+
+                // database-design mục 6.3: lượt báo tay có minh chứng và không gắn giao dịch; lượt qua cổng gắn đúng
+                // một giao dịch, không minh chứng, hệ thống ghi nhận ở DaXacNhan ngay (BR-29).
+                t.HasCheckConstraint(
+                    "ck_payment_reports_theo_nguon",
+                    "(source = 'BaoTay' AND proof_image_url IS NOT NULL AND payment_transaction_id IS NULL)"
+                    + " OR (source = 'CongThanhToan' AND payment_transaction_id IS NOT NULL AND proof_image_url IS NULL"
+                    + " AND confirmed_by_user_id IS NULL AND status = 'DaXacNhan')");
+            });
+
+            // FR-153: một giao dịch qua cổng sinh tối đa một lượt thanh toán.
+            entity.HasIndex(p => p.PaymentTransactionId).IsUnique();
+
+            entity.HasOne(p => p.PaymentTransaction)
+                  .WithMany()
+                  .HasForeignKey(p => p.PaymentTransactionId)
+                  .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(p => p.Invoice)
                   .WithMany(i => i.PaymentReports)
@@ -528,6 +563,67 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
             entity.HasOne<AppUser>()
                   .WithMany()
                   .HasForeignKey(p => p.ConfirmedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PaymentTransaction>(entity =>
+        {
+            entity.Property(t => t.Code).IsRequired();
+            entity.Property(t => t.Purpose).HasConversion<string>().IsRequired();
+            entity.Property(t => t.Status).HasConversion<string>().IsRequired();
+            entity.Property(t => t.Amount).HasColumnType(Money);
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_purpose",
+                    $"purpose IN ({EnumValues<PaymentTransactionPurpose>()})");
+
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_status",
+                    $"status IN ({EnumValues<PaymentTransactionStatus>()})");
+
+                t.HasCheckConstraint("ck_payment_transactions_amount", "amount > 0");
+
+                // Đúng một trong hai khoản có giá trị, khớp với mục đích (database-design mục 6.4).
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_khoan",
+                    "(purpose = 'HoaDon' AND invoice_id IS NOT NULL AND contract_id IS NULL)"
+                    + " OR (purpose = 'TienCoc' AND contract_id IS NOT NULL AND invoice_id IS NULL)");
+
+                t.HasCheckConstraint(
+                    "ck_payment_transactions_ly_do_that_bai",
+                    "status <> 'ThatBai' OR failure_reason IS NOT NULL");
+            });
+
+            // Tra giao dịch theo mã trong URL và trong kết quả cổng gửi về.
+            entity.HasIndex(t => t.Code).IsUnique();
+
+            // FR-151: mỗi hóa đơn, mỗi khoản cọc tối đa một giao dịch đang chờ. Đặt tên riêng để không trùng chỉ mục
+            // khóa ngoại trên cùng cột.
+            entity.HasIndex(t => t.InvoiceId, "ux_payment_transactions_invoice_cho_thanh_toan")
+                  .IsUnique()
+                  .HasFilter("status = 'ChoThanhToan'")
+                  .HasDatabaseName("ux_payment_transactions_invoice_cho_thanh_toan");
+
+            entity.HasIndex(t => t.ContractId, "ux_payment_transactions_contract_cho_thanh_toan")
+                  .IsUnique()
+                  .HasFilter("status = 'ChoThanhToan'")
+                  .HasDatabaseName("ux_payment_transactions_contract_cho_thanh_toan");
+
+            entity.HasOne(t => t.Invoice)
+                  .WithMany()
+                  .HasForeignKey(t => t.InvoiceId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(t => t.Contract)
+                  .WithMany()
+                  .HasForeignKey(t => t.ContractId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(t => t.PayerUserId)
                   .OnDelete(DeleteBehavior.Restrict);
         });
     }
@@ -565,6 +661,303 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, long>
 
             // Tra cứu khi xử lý khiếu nại
             entity.HasIndex(a => new { a.EntityType, a.EntityId });
+        });
+    }
+
+    // ---------------------------------------------- Ở ghép (BP-11, Phase 2)
+
+    private static void ConfigureRoommates(ModelBuilder builder)
+    {
+        builder.Entity<RoommateProfile>(entity =>
+        {
+            entity.Property(p => p.Gender).HasConversion<string>().IsRequired();
+            entity.Property(p => p.PreferredRoommateGender).HasConversion<string>().IsRequired();
+            entity.Property(p => p.City).IsRequired();
+            entity.Property(p => p.BudgetMin).HasColumnType(Money);
+            entity.Property(p => p.BudgetMax).HasColumnType(Money);
+            entity.Property(p => p.SleepTime).HasConversion<string>().IsRequired();
+            entity.Property(p => p.Cooking).HasConversion<string>().IsRequired();
+            entity.Property(p => p.NoiseLevel).HasConversion<string>().IsRequired();
+            entity.Property(p => p.OccupationType).HasConversion<string>().IsRequired();
+            entity.Property(p => p.OrganizationName).IsRequired();
+            entity.Property(p => p.Visibility).HasConversion<string>().IsRequired();
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_gender",
+                    $"gender IN ({EnumValues<Gender>()})");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_preferred_roommate_gender",
+                    $"preferred_roommate_gender IN ({EnumValues<PreferredRoommateGender>()})");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_sleep_time",
+                    $"sleep_time IN ({EnumValues<SleepTime>()})");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_cooking",
+                    $"cooking IN ({EnumValues<CookingFrequency>()})");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_noise_level",
+                    $"noise_level IN ({EnumValues<NoiseLevel>()})");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_occupation_type",
+                    $"occupation_type IN ({EnumValues<OccupationType>()})");
+
+                // FR-112: chỉ sinh viên có mã trường trong danh mục.
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_school_code",
+                    $"school_code IS NULL OR occupation_type = '{nameof(OccupationType.SinhVien)}'");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_profiles_visibility",
+                    $"visibility IN ({EnumValues<RoommateProfileVisibility>()})");
+
+                t.HasCheckConstraint("ck_roommate_profiles_budget_min", "budget_min > 0");
+
+                t.HasCheckConstraint("ck_roommate_profiles_budget_max", "budget_max >= budget_min");
+            });
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(p => p.TenantUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // Mỗi Người thuê một hồ sơ
+            entity.HasIndex(p => p.TenantUserId).IsUnique();
+        });
+
+        builder.Entity<RoommateInvitation>(entity =>
+        {
+            entity.Property(i => i.Status).HasConversion<string>().IsRequired();
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_roommate_invitations_status",
+                    $"status IN ({EnumValues<RoommateInvitationStatus>()})");
+
+                t.HasCheckConstraint(
+                    "ck_roommate_invitations_khac_nguoi",
+                    "recipient_user_id <> sender_user_id");
+            });
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(i => i.SenderUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(i => i.RecipientUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // FR-116: chặn hai lời mời đang chờ cùng chiều khi gửi đồng thời; chiều ngược lại do service kiểm tra.
+            entity.HasIndex(i => new { i.SenderUserId, i.RecipientUserId })
+                  .IsUnique()
+                  .HasFilter("status = 'ChoPhanHoi'")
+                  .HasDatabaseName("ux_roommate_invitations_sender_recipient_cho_phan_hoi");
+        });
+
+        builder.Entity<RoommateBlock>(entity =>
+        {
+            entity.ToTable(t => t.HasCheckConstraint(
+                "ck_roommate_blocks_khac_nguoi",
+                "blocked_user_id <> blocker_user_id"));
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(b => b.BlockerUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(b => b.BlockedUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(b => new { b.BlockerUserId, b.BlockedUserId }).IsUnique();
+        });
+    }
+
+    // --------------------------------------------- Sự cố (BP-08, Phase 2)
+
+    private static void ConfigureMaintenanceRequests(ModelBuilder builder)
+    {
+        builder.Entity<MaintenanceRequest>(entity =>
+        {
+            entity.Property(m => m.Title).IsRequired();
+            entity.Property(m => m.Description).IsRequired();
+            entity.Property(m => m.Urgency).HasConversion<string>().IsRequired();
+            entity.Property(m => m.Status).HasConversion<string>().IsRequired();
+            entity.Property(m => m.EstimatedCompensation).HasColumnType(Money);
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_maintenance_requests_urgency",
+                    $"urgency IN ({EnumValues<MaintenanceUrgency>()})");
+
+                t.HasCheckConstraint(
+                    "ck_maintenance_requests_status",
+                    $"status IN ({EnumValues<MaintenanceRequestStatus>()})");
+
+                t.HasCheckConstraint(
+                    "ck_maintenance_requests_estimated_compensation",
+                    "estimated_compensation > 0");
+            });
+
+            entity.HasOne(m => m.Contract)
+                  .WithMany()
+                  .HasForeignKey(m => m.ContractId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // Liệt kê sự cố theo hợp đồng; truy quyền sở hữu
+            entity.HasIndex(m => m.ContractId);
+
+            // Quét sự cố Mới quá 72 giờ chưa tiếp nhận
+            entity.HasIndex(m => new { m.Status, m.CreatedAt });
+
+            // Quét sự cố Chờ người thuê xác nhận quá hạn tự đóng
+            entity.HasIndex(m => new { m.Status, m.CompletedAt });
+
+            // Hai bên có thể thao tác cùng lúc trên một sự cố: bên lưu sau nhận 409.
+            ConfigureRowVersion(entity);
+        });
+
+        builder.Entity<MaintenanceRequestImage>(entity =>
+        {
+            entity.Property(i => i.Url).IsRequired();
+
+            entity.HasOne(i => i.MaintenanceRequest)
+                  .WithMany(m => m.Images)
+                  .HasForeignKey(i => i.MaintenanceRequestId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    // ------------------------------------------- Khiếu nại (BP-13, Phase 2)
+
+    private static void ConfigureComplaints(ModelBuilder builder)
+    {
+        builder.Entity<Complaint>(entity =>
+        {
+            entity.Property(c => c.TargetType).HasConversion<string>().IsRequired();
+            entity.Property(c => c.Category).HasConversion<string>().IsRequired();
+            entity.Property(c => c.Status).HasConversion<string>().IsRequired();
+            entity.Property(c => c.Description).IsRequired();
+
+            // text[]: mỗi phần tử là tên biện pháp.
+            entity.PrimitiveCollection(c => c.ResolutionActions)
+                  .ElementType(e => e.HasConversion<string>());
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_complaints_target_type",
+                    $"target_type IN ({EnumValues<ComplaintTargetType>()})");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_category",
+                    $"category IN ({EnumValues<ComplaintCategory>()})");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_status",
+                    $"status IN ({EnumValues<ComplaintStatus>()})");
+
+                // Ít nhất một biện pháp, mỗi phần tử thuộc danh mục; chỉ có khi DaXuLy (database-design mục 12.1).
+                t.HasCheckConstraint(
+                    "ck_complaints_resolution_actions",
+                    "resolution_actions IS NULL OR (cardinality(resolution_actions) >= 1"
+                    + $" AND resolution_actions <@ ARRAY[{EnumValues<ComplaintResolutionAction>()}]::text[])");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_resolution_actions_da_xu_ly",
+                    "(status = 'DaXuLy') = (resolution_actions IS NOT NULL)");
+
+                t.HasCheckConstraint(
+                    "ck_complaints_resolution_note",
+                    "status NOT IN ('DaXuLy', 'BacBo') OR resolution_note IS NOT NULL");
+            });
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.ComplainantUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.AccusedUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.AcceptedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(c => c.ResolvedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // FR-158: một khiếu nại đang mở mỗi đối tượng mỗi người; lớp chặn cuối khi hai request tới cùng lúc.
+            entity.HasIndex(c => new { c.ComplainantUserId, c.TargetType, c.TargetId })
+                  .IsUnique()
+                  .HasFilter("status IN ('ChoXuLy', 'DangXemXet', 'ChoBoSung')")
+                  .HasDatabaseName("ux_complaints_complainant_target_dang_mo");
+
+            // Người gửi xem khiếu nại của mình. Khai báo tường minh vì EF coi chỉ mục unique có điều kiện ở trên
+            // đã phủ khóa ngoại và không tự tạo, trong khi chỉ mục đó chỉ chứa khiếu nại đang mở.
+            entity.HasIndex(c => c.ComplainantUserId);
+
+            // Danh sách của Admin, đếm trên dashboard
+            entity.HasIndex(c => new { c.Status, c.CreatedAt });
+
+            // Admin và người gửi có thể thao tác cùng lúc (bổ sung đúng lúc bác bỏ): bên lưu sau nhận 409.
+            ConfigureRowVersion(entity);
+        });
+
+        builder.Entity<ComplaintSupplement>(entity =>
+        {
+            entity.Property(s => s.RequestNote).IsRequired();
+
+            entity.HasOne(s => s.Complaint)
+                  .WithMany(c => c.Supplements)
+                  .HasForeignKey(s => s.ComplaintId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<AppUser>()
+                  .WithMany()
+                  .HasForeignKey(s => s.RequestedByUserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+
+            // Mỗi khiếu nại tối đa một lần yêu cầu đang chờ. Đặt tên riêng để khai báo được thêm chỉ mục thường
+            // trên cùng cột ngay dưới.
+            entity.HasIndex(s => s.ComplaintId, "ux_complaint_supplements_complaint_dang_cho")
+                  .IsUnique()
+                  .HasFilter("responded_at IS NULL")
+                  .HasDatabaseName("ux_complaint_supplements_complaint_dang_cho");
+
+            // Liệt kê các lần theo khiếu nại; quét lần chờ quá 168 giờ
+            entity.HasIndex(s => s.ComplaintId);
+        });
+
+        builder.Entity<ComplaintImage>(entity =>
+        {
+            entity.Property(i => i.Url).IsRequired();
+
+            entity.HasOne(i => i.Complaint)
+                  .WithMany(c => c.Images)
+                  .HasForeignKey(i => i.ComplaintId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(i => i.ComplaintSupplement)
+                  .WithMany(s => s.Images)
+                  .HasForeignKey(i => i.ComplaintSupplementId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

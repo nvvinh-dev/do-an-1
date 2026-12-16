@@ -1,9 +1,11 @@
-import { ChevronLeft, ImageOff, LogIn, Send } from 'lucide-react'
+import { ChevronLeft, Droplets, LogIn, Ruler, Send, UsersRound, Zap } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import ComplaintButton from '@/components/ComplaintButton'
 import MoneyText from '@/components/MoneyText'
 import PageHeader from '@/components/PageHeader'
+import PropertyCoverImage from '@/components/PropertyCoverImage'
 import RentalRequestForm from '@/components/RentalRequestForm'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,6 +17,7 @@ import { isNotFoundError } from '@/lib/apiError'
 import { cn } from '@/lib/utils'
 import NotFoundPage from '@/pages/public/NotFoundPage'
 import type { PublicRoom, PublicRoomDetail } from '@/types/roomSearchTypes'
+import { getComplaintTargetLabel } from '@/utils/complaintTarget'
 
 /** `state` mà thẻ phòng ở P1 gửi kèm: query bộ lọc và trang đang xem, để nút quay lại giữ nguyên kết quả. */
 interface RoomPublicDetailLocationState {
@@ -67,12 +70,25 @@ export default function RoomPublicDetailPage() {
 
 function RoomDetailContent({ detail }: { detail: PublicRoomDetail }) {
   const { room, property } = detail
+  const { data: user } = useCurrentUser()
 
   return (
     <>
       <PageHeader
         title={`Phòng ${room.code} · ${property.name}`}
         description={`${property.address}, ${property.ward}, ${property.city}`}
+        action={
+          // Chỉ Người thuê đã đăng nhập báo tin sai được (docs/frontend-screens.md S3).
+          user?.roles.includes('Tenant') && (
+            <ComplaintButton
+              targetType="Room"
+              targetId={room.id}
+              targetLabel={getComplaintTargetLabel('Room', room.id, { code: room.code, propertyName: property.name })}
+              label="Báo tin sai"
+              size="page"
+            />
+          )
+        }
       />
 
       {/* Dưới `lg` xếp một cột: ảnh → giá và nút gửi yêu cầu → thông tin. Từ `lg` khối giá là cột phải,
@@ -89,7 +105,7 @@ function RoomDetailContent({ detail }: { detail: PublicRoomDetail }) {
 
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
           <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-6">
-            <h2 className="text-lg font-semibold">Thông tin phòng</h2>
+            <h2 className="text-lg font-bold">Thông tin phòng</h2>
             <dl className="grid gap-3 md:grid-cols-[10rem_1fr]">
               <dt className="text-muted-foreground">Diện tích</dt>
               <dd className="tabular-nums">{room.area.toLocaleString('vi-VN')} m²</dd>
@@ -105,7 +121,7 @@ function RoomDetailContent({ detail }: { detail: PublicRoomDetail }) {
           </section>
 
           <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-6">
-            <h2 className="text-lg font-semibold">Khu trọ {property.name}</h2>
+            <h2 className="text-lg font-bold">Khu trọ {property.name}</h2>
             <dl className="grid gap-3 md:grid-cols-[10rem_1fr]">
               <dt className="text-muted-foreground">Địa chỉ</dt>
               <dd className="wrap-anywhere">
@@ -149,19 +165,24 @@ function RoomGallery({ images, roomCode }: { images: string[]; roomCode: string 
 
   if (images.length === 0) {
     return (
-      <div className="flex aspect-4/3 w-full items-center justify-center rounded-xl bg-muted text-muted-foreground lg:col-start-1">
-        <ImageOff aria-hidden className="size-10" />
-        <span className="sr-only">Phòng {roomCode} chưa có ảnh</span>
-      </div>
+      <PropertyCoverImage
+        src={null}
+        alt=""
+        aspect="photo"
+        missingText="Chủ trọ chưa đăng ảnh phòng này"
+        className="rounded-xl lg:col-start-1"
+      />
     )
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:col-start-1">
-      <img
+      <PropertyCoverImage
         src={images[shownIndex]}
         alt={`Ảnh phòng ${roomCode}, ảnh ${shownIndex + 1}`}
-        className="aspect-4/3 w-full rounded-xl bg-muted object-cover"
+        aspect="photo"
+        missingText=""
+        className="rounded-xl"
       />
       {images.length > 1 && (
         <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -173,7 +194,7 @@ function RoomGallery({ images, roomCode }: { images: string[]; roomCode: string 
                 aria-pressed={index === shownIndex}
                 onClick={() => setSelectedIndex(index)}
                 className={cn(
-                  'block w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                  'block w-full overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   index === shownIndex ? 'border-primary' : 'border-transparent opacity-80 hover:opacity-100',
                 )}
               >
@@ -191,21 +212,39 @@ function RoomGallery({ images, roomCode }: { images: string[]; roomCode: string 
 function PriceSummary({ room }: { room: PublicRoom }) {
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-2xl font-semibold text-primary">
-        <MoneyText amount={room.rentPrice} /> <span className="text-sm font-normal text-muted-foreground">/ tháng</span>
-      </p>
+      <div className="flex flex-col gap-2">
+        <p className="text-2xl font-bold text-primary">
+          <MoneyText amount={room.rentPrice} /> <span className="text-sm font-normal text-muted-foreground">/ tháng</span>
+        </p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+          <span className="inline-flex items-center gap-1.5">
+            <Ruler aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.75} />
+            {room.area.toLocaleString('vi-VN')} m²
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <UsersRound aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.75} />
+            Tối đa {room.maxOccupants} người
+          </span>
+        </p>
+      </div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Điện / kWh</dt>
+        <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <Zap aria-hidden="true" className="size-4" strokeWidth={1.75} />
+          Điện / kWh
+        </dt>
         <dd className="text-right">
           <MoneyText amount={room.electricityUnitPrice} />
         </dd>
-        <dt className="text-muted-foreground">Nước / m³</dt>
+        <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <Droplets aria-hidden="true" className="size-4" strokeWidth={1.75} />
+          Nước / m³
+        </dt>
         <dd className="text-right">
           <MoneyText amount={room.waterUnitPrice} />
         </dd>
       </dl>
       <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium">Phí dịch vụ mỗi tháng</h2>
+        <h2 className="text-sm font-semibold">Phí dịch vụ mỗi tháng</h2>
         {room.serviceFees.length === 0 ? (
           <p className="text-sm text-muted-foreground">Không có phí dịch vụ cố định.</p>
         ) : (

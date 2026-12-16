@@ -36,7 +36,8 @@ public record LandlordApplicationDetailResponse(
     LandlordApplicationStatus Status,
     DateTimeOffset SubmittedAt,
     DateTimeOffset? ReviewedAt,
-    string? RejectReason);
+    string? RejectReason,
+    bool PreviouslyRevoked);
 
 /// <summary>Dòng trong danh sách hồ sơ chờ duyệt. Không chứa giấy tờ.</summary>
 public record LandlordApplicationListItemResponse(

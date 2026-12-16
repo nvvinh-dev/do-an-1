@@ -1,134 +1,84 @@
 import {
   BadgeCheck,
   Bell,
-  CircleUser,
-  ClipboardList,
-  FileText,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Receipt,
+  FileSignature,
+  KeyRound,
+  LayoutGrid,
+  MailOpen,
+  ReceiptText,
   Search,
+  ShieldAlert,
+  UserRoundSearch,
+  UsersRound,
+  Wrench,
 } from 'lucide-react'
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
-import AccountMenu from '@/components/AccountMenu'
-import AppLogo from '@/components/AppLogo'
-import NotificationBell from '@/components/NotificationBell'
-import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { useLogout } from '@/hooks/useLogout'
-import { cn } from '@/lib/utils'
-
-// Mục và thứ tự theo docs/frontend-screens.md mục 1.
-const menuItems = [
-  { label: 'Tìm phòng', to: '/', icon: Search, end: true },
-  { label: 'Tổng quan', to: '/tenant', icon: LayoutDashboard, end: true },
-  { label: 'Yêu cầu thuê', to: '/tenant/rental-requests', icon: ClipboardList, end: false },
-  { label: 'Hợp đồng', to: '/tenant/contracts', icon: FileText, end: false },
-  { label: 'Hóa đơn', to: '/tenant/invoices', icon: Receipt, end: false },
-  { label: 'Đăng ký làm Chủ trọ', to: '/tenant/landlord-application', icon: BadgeCheck, end: false },
-  { label: 'Thông báo', to: '/notifications', icon: Bell, end: false },
-]
-
-function menuLinkClass(isActive: boolean) {
-  return cn(
-    'flex items-center gap-3 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors',
-    isActive
-      ? 'bg-accent text-primary'
-      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-  )
-}
+import { useTenantDashboard } from '@/hooks/useTenantDashboard'
+import SidebarLayout, { type SidebarNavGroup } from '@/layouts/SidebarLayout'
 
 /**
- * Khung của Người thuê (docs/design-system.md mục 5): dưới lg menu nằm trong sheet,
- * từ lg menu ngang trên thanh trên.
+ * Khung của Người thuê: dùng chung sidebar với Chủ trọ, Admin (docs/design-system.md mục 5), có chuông thông báo.
+ * Mục, thứ tự và nhóm theo docs/frontend-screens.md mục 1; icon và sắc theo docs/design-system.md mục 4. Số đếm lấy
+ * từ `pendingActions` của dashboard (dùng chung query với T1); lỗi tải thì không hiện số.
  */
 export default function TenantLayout() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const logout = useLogout()
-  const closeMenu = () => setMenuOpen(false)
+  const { data: dashboard } = useTenantDashboard()
+  const pending = dashboard?.pendingActions
 
-  return (
-    <div className="flex min-h-svh flex-col">
-      <header className="sticky top-0 z-40 border-b bg-background">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 md:px-6 lg:px-8">
-          <AppLogo to="/tenant" />
+  const groups: SidebarNavGroup[] = [
+    {
+      items: [
+        { label: 'Tìm phòng', to: '/', icon: Search, tint: 'slate', end: true },
+        { label: 'Tổng quan', to: '/tenant', icon: LayoutGrid, tint: 'teal', end: true },
+      ],
+    },
+    {
+      label: 'Thuê phòng',
+      items: [
+        { label: 'Yêu cầu thuê', to: '/tenant/rental-requests', icon: KeyRound, tint: 'violet' },
+        { label: 'Hợp đồng', to: '/tenant/contracts', icon: FileSignature, tint: 'indigo' },
+      ],
+    },
+    {
+      label: 'Vận hành',
+      items: [
+        // T5 chỉ lọc được một trạng thái, nên số ba trạng thái còn phải trả mở danh sách không lọc.
+        {
+          label: 'Hóa đơn',
+          to: '/tenant/invoices',
+          icon: ReceiptText,
+          tint: 'amber',
+          count: pending?.invoicesToPay,
+          countLabel: 'hóa đơn cần thanh toán',
+        },
+        {
+          label: 'Sự cố',
+          to: '/tenant/maintenance-requests',
+          icon: Wrench,
+          tint: 'rose',
+          count: pending?.maintenanceToConfirm,
+          countLabel: 'sự cố chờ bạn xác nhận',
+          countSearch: '?status=ChoNguoiThueXacNhan',
+        },
+      ],
+    },
+    {
+      label: 'Tài khoản',
+      items: [
+        { label: 'Đăng ký làm Chủ trọ', to: '/tenant/landlord-application', icon: BadgeCheck, tint: 'emerald' },
+        { label: 'Khiếu nại', to: '/complaints', icon: ShieldAlert, tint: 'rose' },
+        { label: 'Thông báo', to: '/notifications', icon: Bell, tint: 'slate' },
+      ],
+    },
+    {
+      label: 'Ở ghép',
+      items: [
+        { label: 'Hồ sơ ở ghép', to: '/tenant/roommate/profile', icon: UserRoundSearch, tint: 'violet' },
+        // `end`: `/tenant/roommate` là tiền tố của hai mục còn lại.
+        { label: 'Tìm bạn ở ghép', to: '/tenant/roommate', icon: UsersRound, tint: 'violet', end: true },
+        { label: 'Lời mời ở ghép', to: '/tenant/roommate/invitations', icon: MailOpen, tint: 'violet' },
+      ],
+    },
+  ]
 
-          <nav aria-label="Menu chính" className="hidden items-center gap-1 lg:flex">
-            {menuItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => cn(menuLinkClass(isActive), 'h-10 px-2.5')}
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-1">
-            <NotificationBell />
-            <div className="hidden lg:block">
-              <AccountMenu />
-            </div>
-
-            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-              <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Mở menu">
-                  <Menu className="size-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="right" className="w-72 gap-2" aria-describedby={undefined}>
-                <SheetHeader>
-                  <SheetTitle>Menu</SheetTitle>
-                </SheetHeader>
-                {/* Màn hình thấp (điện thoại xoay ngang) không chứa hết menu nên phần dưới tiêu đề tự cuộn. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-4">
-                  <nav aria-label="Menu chính" className="flex flex-col gap-1 px-2">
-                    {menuItems.map((item) => (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        onClick={closeMenu}
-                        className={({ isActive }) => cn(menuLinkClass(isActive), 'h-11')}
-                      >
-                        <item.icon className="size-5" />
-                        {item.label}
-                      </NavLink>
-                    ))}
-                  </nav>
-                  <Separator className="my-2" />
-                  <div className="flex flex-col gap-1 px-2">
-                    <NavLink
-                      to="/account"
-                      onClick={closeMenu}
-                      className={({ isActive }) => cn(menuLinkClass(isActive), 'h-11')}
-                    >
-                      <CircleUser className="size-5" />
-                      Tài khoản của tôi
-                    </NavLink>
-                    <button
-                      type="button"
-                      onClick={logout}
-                      className={cn(menuLinkClass(false), 'h-11')}
-                    >
-                      <LogOut className="size-5" />
-                      Đăng xuất
-                    </button>
-                  </div>
-                </div>
-              </SheetContent>
-            </Sheet>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-6 lg:px-8">
-        <Outlet />
-      </main>
-    </div>
-  )
+  return <SidebarLayout homePath="/tenant" groups={groups} showNotificationBell />
 }

@@ -4,19 +4,26 @@ import { Controller, useFieldArray, useForm, useWatch, type Control } from 'reac
 import { Link } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import ImageUploader from '@/components/ImageUploader'
+import InvoicePreviewCard from '@/components/InvoicePreviewCard'
 import MoneyText from '@/components/MoneyText'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import UnitInput from '@/components/UnitInput'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import type { MeterReading } from '@/types/contractTypes'
 import type { ContractInvoiceListItem, PeriodicInvoiceRequest } from '@/types/invoiceTypes'
 import { normalizeMeterIndex, validateMeterIndex } from '@/utils/contractForm'
+import { estimateMeterAmount } from '@/utils/estimateMeterAmount'
 import { formatDate } from '@/utils/formatDate'
 import { formatMeterIndex } from '@/utils/formatMeterIndex'
-import { emptyAdjustmentLine, toPeriodicInvoiceRequest, type InvoiceFormValues } from '@/utils/invoiceForm'
+import {
+  emptyAdjustmentLine,
+  getPreviewRequest,
+  toPeriodicInvoiceRequest,
+  type InvoiceFormValues,
+} from '@/utils/invoiceForm'
 import {
   normalizeLineAmount,
   validateLineAmount,
@@ -38,12 +45,14 @@ interface PeriodicInvoiceFormProps {
   isPending: boolean
   error: unknown
   onSubmit: (request: PeriodicInvoiceRequest) => void
+  /** Có thì hiện khối Tạm tính hóa đơn do server tính cho hợp đồng này — chỉ khi lập mới (L7). */
+  previewContractId?: number
 }
 
 /**
  * Form L7 (docs/frontend-screens.md mục 6): chỉ số mới và ảnh đồng hồ, các dòng điều chỉnh (mô tả, số tiền, hóa
- * đơn gốc). Chỉ hiện số điện, nước đã dùng (mới − cũ), không tự tính tiền (security-design mục 5.2): tổng tiền và
- * cách tính xem ở L8 sau khi lưu nháp. Kiểm tra ở đây chỉ để báo sớm; `409`, `422` hiện `detail` trên nút lưu và
+ * đơn gốc). Dưới mỗi ô hiện số đã dùng và tiền điện, nước tạm tính chỉ để đối chiếu; tổng tạm tính do server tính
+ * (`InvoicePreviewCard`, khi lập mới), không gửi số tiền nào lên (security-design mục 5.2). Kiểm tra ở đây chỉ để báo sớm; `409`, `422` hiện `detail` trên nút lưu và
  * giữ nguyên dữ liệu đã nhập.
  */
 export default function PeriodicInvoiceForm({
@@ -56,8 +65,10 @@ export default function PeriodicInvoiceForm({
   isPending,
   error,
   onSubmit,
+  previewContractId,
 }: PeriodicInvoiceFormProps) {
   const { control, handleSubmit } = useForm<InvoiceFormValues>({ mode: 'onTouched', defaultValues })
+  const values = useWatch({ control })
   const lineArray = useFieldArray({ control, name: 'adjustmentLines' })
   // Hai ô ảnh có thể tải cùng lúc; gửi khi ảnh chưa tải xong thì thiếu `path` của ảnh đó.
   const [uploadingCount, setUploadingCount] = useState(0)
@@ -124,6 +135,13 @@ export default function PeriodicInvoiceForm({
         </Button>
       </FormSection>
 
+      {previewContractId !== undefined && (
+        <InvoicePreviewCard
+          contractId={previewContractId}
+          request={getPreviewRequest(values as InvoiceFormValues, previousReading)}
+        />
+      )}
+
       <ApiErrorAlert error={error} />
 
       <div className="flex flex-col-reverse gap-3 md:flex-row md:justify-end">
@@ -142,7 +160,7 @@ export default function PeriodicInvoiceForm({
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <FieldSet className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-6">
-      <FieldLegend className="text-lg font-medium">{title}</FieldLegend>
+      <FieldLegend className="text-lg font-bold">{title}</FieldLegend>
       {children}
     </FieldSet>
   )
@@ -152,14 +170,14 @@ const METER_TEXT = {
   electricity: {
     index: 'currentElectricityIndex',
     photo: 'electricityPhoto',
-    label: 'Chỉ số điện mới (kWh)',
+    label: 'Chỉ số điện mới',
     photoLabel: 'Ảnh đồng hồ điện',
     unit: 'kWh',
   },
   water: {
     index: 'currentWaterIndex',
     photo: 'waterPhoto',
-    label: 'Chỉ số nước mới (m³)',
+    label: 'Chỉ số nước mới',
     photoLabel: 'Ảnh đồng hồ nước',
     unit: 'm³',
   },
@@ -179,10 +197,10 @@ function MeterFields({ control, kind, previous, unitPrice, disabled, onUploading
   const text = METER_TEXT[kind]
   const id = `invoice-${kind}`
   const current = useWatch({ control, name: text.index })
-  const used =
-    previous !== null && validateMeterIndex(current) === true
-      ? Number(normalizeMeterIndex(current)) - previous
-      : null
+  const isCurrentValid = previous !== null && validateMeterIndex(current) === true
+  const used = isCurrentValid ? Number(normalizeMeterIndex(current)) - previous : null
+  // Chỉ để Chủ trọ đối chiếu ngay khi nhập; số trên hóa đơn do server tính lúc lưu (docs/frontend-screens.md mục 1).
+  const estimate = isCurrentValid ? estimateMeterAmount(previous, normalizeMeterIndex(current), unitPrice) : null
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -200,8 +218,9 @@ function MeterFields({ control, kind, previous, unitPrice, disabled, onUploading
             <FieldLabel htmlFor={id}>
               {text.label} <span aria-hidden="true">*</span>
             </FieldLabel>
-            <Input
+            <UnitInput
               {...field}
+              unit={text.unit}
               id={id}
               inputMode="decimal"
               className="tabular-nums"
@@ -223,6 +242,14 @@ function MeterFields({ control, kind, previous, unitPrice, disabled, onUploading
               )}
               Đơn giá <MoneyText amount={unitPrice} /> / {text.unit}
             </FieldDescription>
+            <p aria-live="polite" className="text-sm font-medium">
+              {estimate !== null && used !== null && (
+                <>
+                  Tạm tính: {formatMeterIndex(used)} {text.unit} × <MoneyText amount={unitPrice} /> ={' '}
+                  <MoneyText amount={estimate} />
+                </>
+              )}
+            </p>
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>
         )}
@@ -304,10 +331,11 @@ function AdjustmentLineFields({ id, index, control, relatedInvoices, disabled, o
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor={`adjustment-amount-${id}`}>
-                Số tiền (₫) <span aria-hidden="true">*</span>
+                Số tiền <span aria-hidden="true">*</span>
               </FieldLabel>
-              <Input
+              <UnitInput
                 {...field}
+                unit="đ"
                 id={`adjustment-amount-${id}`}
                 className="tabular-nums"
                 disabled={disabled}

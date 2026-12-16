@@ -42,6 +42,7 @@ const FIELD_LABELS: Record<string, string> = {
   Name: 'Tên khoản',
   Note: 'Ghi chú',
   PaidAmount: 'Đã thanh toán',
+  PaymentCode: 'Mã giao dịch',
   PaymentReportId: 'Mã lượt báo thanh toán',
   PeriodEnd: 'Đến ngày',
   PeriodStart: 'Từ ngày',
@@ -148,7 +149,9 @@ function formatText(field: string, value: string, entityType: string): string {
   if (field === 'Category') return getLabel(value, INVOICE_LINE_CATEGORY_LABELS)
   if (field === 'BankBin') return findVietQrBank(value)?.shortName ?? value
   if (field === 'DepositReceivedMethod' || field === 'DepositRefundMethod') {
-    return value === 'TienMat' || value === 'ChuyenKhoan' ? getPaymentMethodLabel(value) : value
+    return value === 'TienMat' || value === 'ChuyenKhoan' || value === 'CongThanhToan'
+      ? getPaymentMethodLabel(value)
+      : value
   }
   return value
 }

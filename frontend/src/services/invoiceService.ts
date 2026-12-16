@@ -1,9 +1,12 @@
 import { api } from '@/lib/api'
 import type { MeterReading } from '@/types/contractTypes'
 import type {
+  BillingQueueItem,
   InvoiceDetail,
   InvoiceListItem,
   InvoiceListParams,
+  InvoicePreview,
+  NextInvoicePeriod,
   PaymentReport,
   PeriodicInvoiceRequest,
   ReportPaymentRequest,
@@ -20,6 +23,13 @@ export async function getInvoices(params: InvoiceListParams): Promise<PagedRespo
   return response.data
 }
 
+// Danh sách Chốt số tháng này (L12): hợp đồng lập được hóa đơn định kỳ hôm nay hoặc còn hóa đơn định kỳ nháp, xếp
+// theo tên khu trọ rồi mã phòng, không phân trang. Khu trọ không thuộc Chủ trọ cho danh sách rỗng.
+export async function getBillingQueue(propertyId?: number): Promise<BillingQueueItem[]> {
+  const response = await api.get<BillingQueueItem[]>('/invoices/billing-queue', { params: { propertyId } })
+  return response.data
+}
+
 export async function getInvoice(id: number): Promise<InvoiceDetail> {
   const response = await api.get<InvoiceDetail>(`/invoices/${id}`)
   return response.data
@@ -29,6 +39,18 @@ export async function getInvoice(id: number): Promise<InvoiceDetail> {
 // có chỉ số đầu. Chỉ Chủ trọ sở hữu gọi được.
 export async function getLatestContractMeterReading(contractId: number): Promise<MeterReading> {
   const response = await api.get<MeterReading>(`/contracts/${contractId}/meter-readings/latest`)
+  return response.data
+}
+
+// Kỳ và chỉ số cũ của hóa đơn định kỳ sắp lập. Chưa lập được lúc này trả `409` với đúng `detail` của lúc lập.
+export async function getNextInvoicePeriod(contractId: number): Promise<NextInvoicePeriod> {
+  const response = await api.get<NextInvoicePeriod>(`/contracts/${contractId}/invoices/next-period`)
+  return response.data
+}
+
+// Tính thử hóa đơn kỳ kế tiếp với body của lúc lập, không lưu; cùng các lỗi `409`, `422` như `createInvoice`.
+export async function previewInvoice(contractId: number, request: PeriodicInvoiceRequest): Promise<InvoicePreview> {
+  const response = await api.post<InvoicePreview>(`/contracts/${contractId}/invoices/preview`, request)
   return response.data
 }
 

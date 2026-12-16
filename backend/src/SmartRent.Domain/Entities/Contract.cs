@@ -103,6 +103,14 @@ public class Contract
 
     public DateTimeOffset? CancelledAt { get; set; }
 
+    /// <summary>
+    /// Lý do người thuê yêu cầu sửa ở lần gần nhất (FR-84); lần sau ghi đè lần trước, Chủ trọ gửi lại thì xóa.
+    /// </summary>
+    public string? ChangeRequestReason { get; set; }
+
+    /// <summary>Thời điểm người thuê yêu cầu sửa ở lần gần nhất; xóa cùng lý do khi Chủ trọ gửi lại.</summary>
+    public DateTimeOffset? ChangeRequestedAt { get; set; }
+
     public ICollection<ContractServiceFee> ServiceFees { get; set; } = [];
 
     public ICollection<ContractOccupant> Occupants { get; set; } = [];
@@ -226,22 +234,32 @@ public class Contract
     /// <summary>FR-84: cùng điều kiện với <see cref="CanConfirmByTenant"/>.</summary>
     public bool CanRequestChanges(DateTimeOffset now) => CanConfirmByTenant(now);
 
-    /// <summary>BP-06: Nháp → Chờ người thuê xác nhận.</summary>
+    /// <summary>
+    /// BP-06: Nháp → Chờ người thuê xác nhận. Gửi lại là khép lượt sửa người thuê yêu cầu (FR-84), nên xóa lý do — để lần
+    /// Chủ trọ tự thu hồi sau đó (FR-102) không hiện lại lý do cũ như một yêu cầu mới.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanSend"/> sai — lỗi lập trình.</exception>
     public void Send(DateTimeOffset now)
     {
         EnsureAllowed(CanSend(now), nameof(Send));
 
         Status = ContractStatus.ChoNguoiThueXacNhan;
+        ChangeRequestReason = null;
+        ChangeRequestedAt = null;
     }
 
-    /// <summary>FR-84: người thuê yêu cầu chỉnh sửa; hợp đồng về Nháp để Chủ trọ sửa rồi gửi lại.</summary>
+    /// <summary>
+    /// FR-84: người thuê yêu cầu chỉnh sửa; hợp đồng về Nháp để Chủ trọ sửa rồi gửi lại.
+    /// Lý do và thời điểm gửi ghi đè lần yêu cầu trước.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanRequestChanges"/> sai — lỗi lập trình.</exception>
-    public void RequestChanges(DateTimeOffset now)
+    public void RequestChanges(string reason, DateTimeOffset now)
     {
         EnsureAllowed(CanRequestChanges(now), nameof(RequestChanges));
 
         Status = ContractStatus.Nhap;
+        ChangeRequestReason = reason;
+        ChangeRequestedAt = now;
     }
 
     /// <summary>
@@ -293,6 +311,36 @@ public class Contract
 
         DepositReceivedAt = receivedAt;
         DepositReceivedMethod = method;
+        Activate(now);
+    }
+
+    /// <summary>
+    /// FR-152: kết quả thành công của giao dịch cọc qua cổng chỉ được ghi nhận khi hợp đồng vẫn ở điều kiện Chủ trọ xác
+    /// nhận cọc được (<see cref="CanConfirmDeposit"/>) và tiền cọc bằng đúng số tiền của giao dịch — Chủ trọ đã xác nhận
+    /// cọc tay, đã thu hồi hay sửa cọc, hợp đồng bị hủy hay quá hạn giữ chỗ thì không.
+    /// </summary>
+    public bool CanRecordGatewayDeposit(decimal amount, DateTimeOffset now)
+        => CanConfirmDeposit(now) && DepositAmount > 0 && DepositAmount == amount;
+
+    /// <summary>
+    /// FR-148, BR-21: giao dịch cọc qua cổng thành công — cọc được ghi nhận với thời điểm nhận là lúc ghi nhận (bằng thời
+    /// điểm giao dịch rời ChoThanhToan) và hình thức Cổng thanh toán; hợp đồng có hiệu lực như khi Chủ trọ xác nhận cọc
+    /// (database-design mục 6.4).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Gọi khi giao dịch không phải giao dịch cọc của hợp đồng này hoặc <see cref="CanRecordGatewayDeposit"/> sai — lỗi lập
+    /// trình.
+    /// </exception>
+    public void RecordGatewayDeposit(PaymentTransaction transaction, DateTimeOffset now)
+    {
+        EnsureAllowed(
+            transaction.Purpose == PaymentTransactionPurpose.TienCoc
+            && transaction.ContractId == Id
+            && CanRecordGatewayDeposit(transaction.Amount, now),
+            nameof(RecordGatewayDeposit));
+
+        DepositReceivedAt = now;
+        DepositReceivedMethod = PaymentMethod.CongThanhToan;
         Activate(now);
     }
 
@@ -352,6 +400,18 @@ public class Contract
     /// <param name="today">Ngày hiện tại theo lịch Việt Nam.</param>
     public bool CanSendMoveOutNotice(DateOnly today)
         => Status is ContractStatus.DangHieuLuc or ContractStatus.SapHetHan && today >= StartDate;
+
+    /// <summary>
+    /// FR-137: Người thuê báo được sự cố khi đang ở trong phòng — hợp đồng Đang hiệu lực hoặc Sắp hết hạn đã tới
+    /// ngày bắt đầu, hoặc Đang thanh lý mà chưa qua ngày trả phòng dự kiến. Đã dọn đi thì hư hỏng ghi vào bảng thanh lý.
+    /// </summary>
+    /// <param name="today">Ngày hiện tại theo lịch Việt Nam.</param>
+    public bool CanReportMaintenance(DateOnly today) => Status switch
+    {
+        ContractStatus.DangHieuLuc or ContractStatus.SapHetHan => today >= StartDate,
+        ContractStatus.DangThanhLy => ExpectedMoveOutDate is { } moveOut && today <= moveOut,
+        _ => false
+    };
 
     /// <summary>FR-53, FR-87: ghi bên gửi — căn cứ cho phí phạt — và chuyển hợp đồng sang Đang thanh lý.</summary>
     /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanSendMoveOutNotice"/> sai — lỗi lập trình.</exception>

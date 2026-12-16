@@ -1,4 +1,5 @@
 import {
+  type InterpretedRoomSearchFilters,
   ROOM_SEARCH_SORT_DIRECTIONS,
   ROOM_SEARCH_SORT_FIELDS,
   type RoomSearchFormValues,
@@ -113,6 +114,34 @@ export function fromRoomSearchFormValues(
     amenityIds: values.amenityIds,
     sortBy: current.sortBy,
     sortDirection: current.sortDirection,
+    page: 1,
+  }
+}
+
+/**
+ * Bộ lọc mới từ `filters` của `POST /rooms/search/interpret` (docs/api-design.md mục 16). Câu hỏi mới là
+ * một lần tìm mới: bộ lọc cũ bị thay hết, tham số câu hỏi không nhắc tới thì không lọc. Câu hỏi không nói
+ * cách sắp xếp thì giữ cách đang chọn, như khi bấm Tìm ở form; về trang 1. Server đã kiểm tra mọi giá trị,
+ * ở đây chỉ bỏ giá trị lạ để không đẩy lên URL thứ mà `parseRoomSearchParams` sẽ bỏ.
+ */
+export function fromInterpretedRoomSearchFilters(
+  filters: InterpretedRoomSearchFilters,
+  current: Pick<RoomSearchParams, 'sortBy' | 'sortDirection'>,
+): RoomSearchParams {
+  const sortBy = ROOM_SEARCH_SORT_FIELDS.find((value) => value === filters.sortBy)
+  const city = parseText(filters.city ?? null)
+  return {
+    city,
+    ward: city ? parseText(filters.ward ?? null) : undefined,
+    minPrice: filters.minPrice,
+    maxPrice: filters.maxPrice,
+    minArea: filters.minArea,
+    maxArea: filters.maxArea,
+    minOccupants: filters.minOccupants,
+    amenityIds: [...new Set(filters.amenityIds ?? [])].filter((id) => Number.isSafeInteger(id) && id > 0),
+    ...(sortBy
+      ? { sortBy, sortDirection: ROOM_SEARCH_SORT_DIRECTIONS.find((value) => value === filters.sortDirection) }
+      : { sortBy: current.sortBy, sortDirection: current.sortDirection }),
     page: 1,
   }
 }

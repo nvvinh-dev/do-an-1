@@ -19,8 +19,11 @@ public record PropertyRequest(
 /// <summary>Tiện ích gắn với khu trọ hoặc phòng.</summary>
 public record AmenityReferenceResponse(long Id, string Name);
 
-/// <summary>Ảnh công khai. <see cref="Path"/> là giá trị client gửi lại khi sửa danh sách ảnh.</summary>
-public record ImageResponse(string Path, string Url);
+/// <summary>
+/// Ảnh công khai. <see cref="Path"/> là giá trị client gửi lại khi sửa danh sách ảnh; null khi Admin đọc phòng qua
+/// khiếu nại (api-design mục 19).
+/// </summary>
+public record ImageResponse(string? Path, string Url);
 
 /// <summary>Số phòng theo trạng thái khai thác, không tính phòng đã lưu trữ.</summary>
 public record RoomCountsResponse(int Total, int Trong, int DangGiuCho, int DangThue, int BaoTri);
@@ -73,7 +76,9 @@ public record RoomServiceFeeResponse(string Name, decimal Amount);
 
 /// <summary>
 /// Chi tiết phòng ở góc nhìn quản lý. <see cref="IsListed"/> cho biết phòng có đang xuất hiện trong tìm kiếm không
-/// (đủ bốn điều kiện BR-05); <see cref="CurrentContractId"/> là hợp đồng chưa kết thúc gần nhất của phòng.
+/// (đủ bốn điều kiện BR-05); <see cref="IsListingSuspended"/> cho biết Chủ trọ đang bị cấm đăng tin (FR-167), để giao
+/// diện hiện nút xin xem xét lại ở mọi phòng (FR-157); <see cref="CurrentContractId"/> là hợp đồng chưa kết thúc gần
+/// nhất của phòng.
 /// </summary>
 public record RoomResponse(
     long Id,
@@ -89,6 +94,7 @@ public record RoomResponse(
     RoomOccupancyStatus OccupancyStatus,
     RoomVisibilityStatus VisibilityStatus,
     bool IsListed,
+    bool IsListingSuspended,
     IReadOnlyList<RoomServiceFeeResponse> ServiceFees,
     IReadOnlyList<AmenityReferenceResponse> Amenities,
     IReadOnlyList<ImageResponse> Images,

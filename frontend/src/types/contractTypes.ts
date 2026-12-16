@@ -1,4 +1,4 @@
-import type { PaymentMethod, PaymentQr } from '@/types/paymentTypes'
+import type { DepositReceivedMethod, PaymentMethod, PaymentQr } from '@/types/paymentTypes'
 
 /** Trạng thái hợp đồng, theo thứ tự trong vòng đời (docs/design-system.md mục 7). */
 export const CONTRACT_STATUSES = [
@@ -18,6 +18,8 @@ export type ContractStatus = (typeof CONTRACT_STATUSES)[number]
 export interface ContractListParams {
   status?: ContractStatus
   page?: number
+  /** Mặc định 20; server đưa giá trị lớn hơn 100 về 100. */
+  pageSize?: number
 }
 
 /** Phòng gắn với hợp đồng. */
@@ -106,15 +108,23 @@ export interface ContractDetail {
   status: ContractStatus
   tenantConfirmedAt: string | null
   depositReceivedAt: string | null
-  depositReceivedMethod: PaymentMethod | null
+  depositReceivedMethod: DepositReceivedMethod | null
   activatedAt: string | null
   cancelReason: string | null
   /** `System` khi hợp đồng tự hủy vì quá hạn giữ chỗ. */
   cancelledBy: 'Landlord' | 'Tenant' | 'System' | null
   cancelledAt: string | null
+  /** Lý do người thuê yêu cầu sửa ở lần gần nhất; lần sau ghi đè lần trước. */
+  changeRequestReason: string | null
+  changeRequestedAt: string | null
   holdExpiresAt: string | null
   /** Chỉ có với Người thuê đứng tên khi `ChoNhanCoc` và tiền cọc > 0. */
   paymentQr: PaymentQr | null
+  /**
+   * `true` khi người thuê đứng tên trả cọc qua cổng được: cổng đang bật, `ChoNhanCoc`, tiền cọc > 0, chưa quá hạn
+   * giữ chỗ (docs/api-design.md mục 8). Không phụ thuộc việc Chủ trọ đã khai báo tài khoản nhận tiền.
+   */
+  gatewayPaymentAvailable: boolean
   depositRefund: DepositRefund | null
   /** `true` khi `DaHuy`, đã nhận cọc mà Chủ trọ chưa ghi nhận hoàn. */
   depositRefundPending: boolean

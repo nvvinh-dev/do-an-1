@@ -175,7 +175,7 @@ SmartRent_System/
 │   │   │   ├── Services/               # Service điều phối nghiệp vụ
 │   │   │   ├── Contracts/              # Kiểu dữ liệu vào/ra của API
 │   │   │   ├── Validators/             # Kiểm tra dữ liệu đầu vào (FluentValidation)
-│   │   │   └── Data/                   # Dữ liệu tĩnh: danh mục tỉnh/thành – phường/xã (locations.json)
+│   │   │   └── Data/                   # Dữ liệu tĩnh: danh mục tỉnh/thành – phường/xã (locations.json), danh mục trường (schools.json)
 │   │   ├── SmartRent.Domain/           # Entity, quy tắc nghiệp vụ
 │   │   │   ├── Entities/
 │   │   │   └── Enums/
@@ -211,6 +211,8 @@ SmartRent_System/
 ```
 
 **Danh mục đơn vị hành chính** (`backend/src/SmartRent.Api/Data/locations.json`) lấy từ web service của Cục Thống kê (https://danhmuchanhchinh.nso.gov.vn/DMDVHC.asmx, thao tác `DanhMucTinh` và `DanhMucPhuongXa`) tính đến ngày 06/10/2026: 34 tỉnh/thành, 3.321 phường/xã/đặc khu, khớp trang thống kê số lượng của cùng nguồn. Tên giữ nguyên như nguồn, chỉ bỏ khoảng trắng thừa và chuẩn hóa Unicode về dạng NFC; tỉnh/thành và phường/xã xếp theo mã. Danh mục chính thức thay đổi thì tải lại từ nguồn này.
+
+**Danh mục trường** (`backend/src/SmartRent.Api/Data/schools.json`) cho ô chọn trường ở hồ sơ ở ghép (FR-112) lấy từ các bảng và danh sách của bài "Danh sách trường đại học, học viện và cao đẳng tại Việt Nam" trên Wikipedia tiếng Việt, bản ngày 23/11/2026: 686 trường, gồm 334 đại học, học viện, trường thành viên, phân hiệu và 352 trường cao đẳng; không lấy trường dự bị đại học. Trường thành viên ghi kèm đại học chủ quản ("Trường Đại học Công nghệ Thông tin – ĐHQG TP.HCM"). Mã trường là tên trường bỏ dấu, chữ thường, nối bằng gạch ngang, vì trường cao đẳng không có mã tuyển sinh thống nhất; đã lưu vào hồ sơ nên **không đổi mã** của trường đã có khi cập nhật danh mục, chỉ thêm trường mới. Tên viết tắt lấy từ cột Viết tắt của bài. Tên chuẩn hóa Unicode về dạng NFC. Danh mục chưa đủ mọi trường, nhất là trường cao đẳng: người dùng chọn Trường khác rồi gõ tên.
 
 **Nguyên tắc sắp xếp file:** mỗi thư mục chỉ chứa một loại code, và tên file ghép từ **chức năng nghiệp vụ + vai trò của file** — nhìn tên là biết file thuộc chức năng nào, làm nhiệm vụ gì. Không đặt tên chung chung như `Helper`, `Utils`, `Common`.
 
@@ -301,7 +303,7 @@ Sau đó mở Pull Request trên GitHub để người còn lại duyệt.
 
 ## 12. Cấu hình và chạy dự án
 
-Yêu cầu môi trường: .NET SDK 10, Node.js 20 trở lên.
+Yêu cầu môi trường: .NET SDK 10, Node.js 24 (bản CI dùng).
 
 ### 12.1 Cấu hình secret
 
@@ -331,6 +333,21 @@ dotnet user-secrets set "Gemini:ApiKey" "<api-key>"
 ```
 
 `Gemini:ApiKey` tạo trong Google AI Studio. Hạn mức gọi tính theo từng project, nên dùng một project riêng cho buổi demo. Tên model đặt ở `Gemini:Model` trong `appsettings.json`.
+
+Khi chạy thử hằng ngày, đặt `Gemini:UseFake` là `true` để dùng bản AI giả trả kết quả cố định, không gọi Gemini và không tốn hạn mức:
+
+```bash
+dotnet user-secrets set "Gemini:UseFake" "true"
+```
+
+Cổng thanh toán giả lập (BR-29) mặc định tắt (`PaymentGateway:Mode` = `Off` trong `appsettings.json`). Khi phát triển, bật cổng và đặt khóa ký kết quả — chuỗi ngẫu nhiên tối thiểu 32 ký tự, mỗi máy một khóa riêng:
+
+```bash
+dotnet user-secrets set "PaymentGateway:Mode" "Mock"
+dotnet user-secrets set "PaymentGateway:HashSecret" "<chuoi-ngau-nhien-toi-thieu-32-ky-tu>"
+```
+
+Bật `Mock` mà thiếu `PaymentGateway:HashSecret` hoặc khóa ngắn hơn 32 ký tự thì ứng dụng không khởi động. Khi cổng tắt, nút thanh toán qua cổng không hiện và các endpoint của cổng trả `404`; VietQR và luồng báo đã thanh toán vẫn chạy như cũ.
 
 `Supabase:ServiceRoleKey` lấy ở **Project Settings → API Keys**, phần `service_role`. Key này có toàn quyền trên database và storage — không bao giờ đưa vào frontend.
 
@@ -373,15 +390,16 @@ cd backend
 dotnet test
 ```
 
-Frontend: `npm test` chạy unit test bằng Vitest cho các hàm trong `utils/`; kiểm thử đầu-cuối bằng Playwright, sau khi dựng:
+Frontend: `npm test` chạy unit test bằng Vitest cho các hàm trong `utils/`; `npx playwright test` chạy kiểm thử đầu-cuối bằng Playwright. Lần đầu trên một máy phải tải trình duyệt cho Playwright:
 
 ```bash
 cd frontend
 npm test
+npx playwright install chromium   # chỉ lần đầu
 npx playwright test
 ```
 
-Kiểm thử đầu-cuối cần backend và frontend đang chạy, cùng biến môi trường chứa mật khẩu các tài khoản mẫu (`docs/testing-strategy.md` mục 4.3).
+Kiểm thử đầu-cuối cần backend và frontend đang chạy, cùng biến môi trường chứa mật khẩu các tài khoản mẫu (`E2E_LANDLORD_PASSWORD`, `E2E_TENANT_PASSWORD`, `E2E_ADMIN_PASSWORD`). Dữ liệu mẫu tạo một lần bằng `frontend/e2e/seed.sql`, chạy trong Supabase SQL Editor (`docs/testing-strategy.md` mục 4.3).
 
 ---
 

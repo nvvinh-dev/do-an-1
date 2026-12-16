@@ -40,8 +40,23 @@ describe('getNotificationTargetPath', () => {
     expect(target('Invoice', null, 'Landlord')).toBeNull()
   })
 
-  it('Lời mời ở ghép (Phase 2) chưa có trang T9: không chuyển trang', () => {
-    expect(target('RoommateInvitation', 5, 'Tenant')).toBeNull()
+  it('Lời mời ở ghép (Phase 2): Người thuê mở T9; Chủ trọ không có màn ở ghép', () => {
+    expect(target('RoommateInvitation', 5, 'Tenant')).toBe('/tenant/roommate/invitations')
+    expect(target('RoommateInvitation', null, 'Tenant')).toBe('/tenant/roommate/invitations')
+    expect(target('RoommateInvitation', 5, 'Landlord')).toBeNull()
+  })
+
+  it('Sự cố (Phase 2): Người thuê mở T10, Chủ trọ mở L11', () => {
+    expect(target('MaintenanceRequest', 9, 'Tenant')).toBe('/tenant/maintenance-requests/9')
+    expect(target('MaintenanceRequest', null, 'Tenant')).toBeNull()
+    expect(target('MaintenanceRequest', 9, 'Landlord')).toBe('/landlord/maintenance-requests/9')
+    expect(target('MaintenanceRequest', null, 'Landlord')).toBeNull()
+  })
+
+  it('Khiếu nại (Phase 2): cả hai vai trò mở chi tiết S3; thiếu id thì không chuyển trang', () => {
+    expect(target('Complaint', 12, 'Tenant')).toBe('/complaints/12')
+    expect(target('Complaint', 12, 'Landlord')).toBe('/complaints/12')
+    expect(target('Complaint', null, 'Tenant')).toBeNull()
   })
 
   it('Admin không có màn Thông báo: không chuyển trang', () => {

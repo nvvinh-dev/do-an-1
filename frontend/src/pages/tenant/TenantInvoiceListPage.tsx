@@ -18,15 +18,17 @@ import { getStatusDisplay } from '@/utils/statusLabels'
 const INVOICE_TYPES: InvoiceType[] = ['DinhKy', 'ThanhLy']
 
 /**
- * T5 — Hóa đơn của các hợp đồng Người thuê đứng tên (docs/frontend-screens.md mục 5): kỳ mới trước, lọc theo
- * loại và trạng thái, phân trang. Bộ lọc đọc từ query của URL vì mục "Bảng thanh lý chờ bạn đồng ý" ở T1 dẫn tới
+ * T5 — Hóa đơn của các hợp đồng Người thuê đứng tên (docs/frontend-screens.md mục 5): luôn xếp hóa đơn cần trả lên
+ * đầu (`sortBy=urgency`) — quá hạn, rồi còn phải trả theo hạn gần nhất, còn lại kỳ mới trước — lọc theo loại và
+ * trạng thái, phân trang. Bộ lọc đọc từ query của URL vì mục "Bảng thanh lý chờ bạn đồng ý" ở T1 dẫn tới
  * `?type=ThanhLy&status=ChoNguoiThueXacNhan`, và quay lại từ chi tiết vẫn giữ chỗ đang xem.
  */
 export default function TenantInvoiceListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const params = parseInvoiceListParams(searchParams, 'tenant')
   const { page, ...filters } = params
-  const listQuery = useInvoiceList(params)
+  // Thứ tự không nằm trên URL vì T5 không có ô sắp xếp.
+  const listQuery = useInvoiceList({ ...params, sortBy: 'urgency' })
   const hasFilter = filters.status !== undefined || filters.type !== undefined
 
   // Đổi bộ lọc thì về trang 1, vì số trang của bộ lọc mới khác.
@@ -36,7 +38,7 @@ export default function TenantInvoiceListPage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <PageHeader title="Hóa đơn" description="Hóa đơn của các hợp đồng bạn đứng tên, kỳ mới xếp trước." />
+      <PageHeader title="Hóa đơn" description="Hóa đơn của các hợp đồng bạn đứng tên. Hóa đơn quá hạn và còn phải trả xếp trước." />
 
       <div className="grid gap-4 md:max-w-2xl md:grid-cols-2">
         <Field>

@@ -11,5 +11,11 @@ public enum FilePurpose
     GiayToNhanThan,
     AnhDongHo,
     MinhChungThanhToan,
-    AnhHuHong
+    AnhHuHong,
+
+    /// <summary>Ảnh sự cố do Người thuê chụp (BP-08), bucket riêng tư.</summary>
+    AnhSuCo,
+
+    /// <summary>Ảnh khiếu nại do Người thuê hoặc Chủ trọ gửi (BP-13), bucket riêng tư.</summary>
+    AnhKhieuNai
 }

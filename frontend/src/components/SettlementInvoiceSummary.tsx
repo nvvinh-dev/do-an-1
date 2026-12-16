@@ -6,12 +6,13 @@ import StatusBadge from '@/components/StatusBadge'
 import type { InvoiceDetail } from '@/types/invoiceTypes'
 import { formatDate } from '@/utils/formatDate'
 import { formatMeterIndex } from '@/utils/formatMeterIndex'
+import { getInvoiceDisplayStatus } from '@/utils/getInvoiceDisplayStatus'
 import { getInvoiceLineCategoryLabel } from '@/utils/invoiceLineCategoryLabels'
 
 interface SettlementInvoiceSummaryProps {
   invoice: InvoiceDetail
-  /** Đường dẫn chi tiết hóa đơn gốc của dòng công nợ, điều chỉnh, theo vai trò đang xem (L8 hoặc T5). */
-  invoicePath: (invoiceId: number) => string
+  /** Đường dẫn chi tiết hóa đơn gốc của dòng công nợ, điều chỉnh, theo vai trò đang xem (L8 hoặc T5); không truyền thì chỉ ghi mã. */
+  invoicePath?: (invoiceId: number) => string
 }
 
 /**
@@ -29,7 +30,7 @@ export default function SettlementInvoiceSummary({ invoice, invoicePath }: Settl
         <dl className="grid gap-4 text-sm md:grid-cols-[12rem_1fr]">
           <dt className="text-muted-foreground">Trạng thái</dt>
           <dd>
-            <StatusBadge kind="invoice" status={invoice.status} />
+            <StatusBadge kind="invoice" status={getInvoiceDisplayStatus(invoice)} />
           </dd>
 
           <dt className="text-muted-foreground">Ngày trả phòng thực tế</dt>
@@ -103,11 +104,14 @@ export default function SettlementInvoiceSummary({ invoice, invoicePath }: Settl
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="font-medium">{getInvoiceLineCategoryLabel(line.category)}</span>
                   <span className="whitespace-pre-line text-muted-foreground wrap-anywhere">{line.description}</span>
-                  {line.relatedInvoiceId !== null && (
-                    <Link to={invoicePath(line.relatedInvoiceId)} className="self-start underline underline-offset-4">
-                      Hóa đơn gốc #{line.relatedInvoiceId}
-                    </Link>
-                  )}
+                  {line.relatedInvoiceId !== null &&
+                    (invoicePath ? (
+                      <Link to={invoicePath(line.relatedInvoiceId)} className="self-start underline underline-offset-4">
+                        Hóa đơn gốc #{line.relatedInvoiceId}
+                      </Link>
+                    ) : (
+                      <span>Hóa đơn gốc #{line.relatedInvoiceId}</span>
+                    ))}
                   <PrivatePhotoLink url={line.evidenceUrl} label="Xem ảnh hư hỏng" />
                 </span>
                 <MoneyText amount={line.amount} className="font-medium md:shrink-0" />
@@ -118,11 +122,16 @@ export default function SettlementInvoiceSummary({ invoice, invoicePath }: Settl
       </SummaryCard>
 
       <div className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground shadow-sm md:p-6">
-        <h2 className="text-lg font-medium">Số dư</h2>
+        <h2 className="text-lg font-bold">Số dư</h2>
         {invoice.totalAmount === 0 ? (
           <p className="text-sm">Hai bên không còn khoản nào phải trả.</p>
         ) : (
-          <MoneyText amount={invoice.totalAmount} settlementBalance className="text-2xl font-semibold" />
+          <MoneyText
+            amount={invoice.totalAmount}
+            settlementBalance
+            settled={invoice.status === 'DaThanhToan'}
+            className="text-2xl font-bold"
+          />
         )}
         {invoice.totalAmount > 0 && invoice.status !== 'Nhap' && invoice.status !== 'ChoNguoiThueXacNhan' && (
           <p className="text-sm text-muted-foreground">
@@ -138,7 +147,7 @@ export default function SettlementInvoiceSummary({ invoice, invoicePath }: Settl
 function SummaryCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-sm md:p-6">
-      <h2 className="text-lg font-medium">{title}</h2>
+      <h2 className="text-lg font-bold">{title}</h2>
       {children}
     </div>
   )

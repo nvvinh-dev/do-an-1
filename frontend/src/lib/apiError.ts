@@ -25,18 +25,28 @@ const OTHER_MESSAGE = 'Không thực hiện được thao tác. Vui lòng thử 
  * tiếng Việt cố định do service viết (`AuthService.ResetPasswordAsync`), không phải lỗi kiểm tra
  * dữ liệu của Identity hay FluentValidation — các lỗi đó luôn viết bằng tiếng Anh nên mặc định
  * vẫn bỏ qua `detail` ở `400`. Chỉ bật khi biết chắc endpoint đang gọi thuộc trường hợp này.
+ *
+ * `trust503Detail`: các endpoint AI trả `503` kèm `detail` tiếng Việt khi AI lỗi, hết hạn mức hoặc chưa
+ * cấu hình (docs/api-design.md mục 16). Bật thì hiện `detail` đó thay cho câu "hệ thống đang gặp sự cố",
+ * và không gợi ý thử lại ngay.
  */
-export function getApiErrorInfo(error: unknown, options?: { trust400Detail?: boolean }): ApiErrorInfo {
+export function getApiErrorInfo(
+  error: unknown,
+  options?: { trust400Detail?: boolean; trust503Detail?: boolean },
+): ApiErrorInfo {
   if (!isAxiosError(error) || !error.response) {
     return { status: null, message: NETWORK_MESSAGE, retryAfterSeconds: null, canRetry: true }
   }
 
   const { status, data, headers } = error.response
+  const detail = (data as ProblemDetails | undefined)?.detail?.trim()
+  if (status === 503 && options?.trust503Detail === true && detail) {
+    return { status, message: detail, retryAfterSeconds: null, canRetry: false }
+  }
   if (status >= 500) {
     return { status, message: SERVER_MESSAGE, retryAfterSeconds: null, canRetry: true }
   }
 
-  const detail = (data as ProblemDetails | undefined)?.detail?.trim()
   const trust400 = status !== 400 || options?.trust400Detail === true
   const message = (trust400 && detail) || FALLBACK_MESSAGES[status] || OTHER_MESSAGE
   const retryAfterSeconds = status === 429 ? parseRetryAfter(headers['retry-after']) : null

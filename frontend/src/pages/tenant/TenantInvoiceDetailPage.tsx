@@ -1,17 +1,24 @@
-import { ChevronLeft, HandCoins } from 'lucide-react'
+import { HandCoins } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { toast } from 'sonner'
+import ActionPanel from '@/components/ActionPanel'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
+import BackLink from '@/components/BackLink'
+import ComplaintButton from '@/components/ComplaintButton'
+import DetailHeader from '@/components/DetailHeader'
+import DetailLayout from '@/components/DetailLayout'
 import FormDialog, { FormDialogBody } from '@/components/FormDialog'
+import GatewayPayButton from '@/components/GatewayPayButton'
 import ImageUploader from '@/components/ImageUploader'
 import InvoiceBreakdown from '@/components/InvoiceBreakdown'
+import InvoicePaymentSummary from '@/components/InvoicePaymentSummary'
 import MoneyText from '@/components/MoneyText'
-import PageHeader from '@/components/PageHeader'
 import PaymentAmountField from '@/components/PaymentAmountField'
 import PaymentReportList from '@/components/PaymentReportList'
 import SettlementReview from '@/components/SettlementReview'
 import VietQrBox from '@/components/VietQrBox'
+import StatusBadge from '@/components/StatusBadge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
@@ -24,9 +31,11 @@ import NotFoundPage from '@/pages/public/NotFoundPage'
 import { reportPayment } from '@/services/invoiceService'
 import type { UploadedImage } from '@/types/fileTypes'
 import type { InvoiceDetail, PaymentReport, ReportPaymentRequest } from '@/types/invoiceTypes'
+import { getComplaintTargetLabel, getDefaultComplaintCategory } from '@/utils/complaintTarget'
 import { formatCurrency } from '@/utils/formatCurrency'
 import { formatDate } from '@/utils/formatDate'
 import { getTenantInvoiceActions } from '@/utils/getInvoiceActions'
+import { getInvoiceDisplayStatus } from '@/utils/getInvoiceDisplayStatus'
 import { validatePaymentAmount } from '@/utils/invoiceForm'
 import { getInvoiceTypeLabel } from '@/utils/invoiceTypeLabels'
 import { normalizeRoomMoney } from '@/utils/validateRoomInput'
@@ -56,12 +65,7 @@ export default function TenantInvoiceDetailPage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-3 self-start">
-        <Link to={{ pathname: '/tenant/invoices', search: listSearch }}>
-          <ChevronLeft />
-          Hóa đơn
-        </Link>
-      </Button>
+      <BackLink to={{ pathname: '/tenant/invoices', search: listSearch }}>Hóa đơn</BackLink>
 
       {invoiceQuery.isPending ? (
         <InvoiceDetailSkeleton />
@@ -73,7 +77,9 @@ export default function TenantInvoiceDetailPage() {
           {invoiceQuery.isRefetchError && (
             <ApiErrorAlert error={invoiceQuery.error} onRetry={() => void invoiceQuery.refetch()} />
           )}
-          <InvoiceDetailContent invoice={invoiceQuery.data} />
+          {/* `key` theo hóa đơn: sang hóa đơn khác đã có trong cache (liên kết "Hóa đơn gốc") thì dựng lại, không mang
+              lỗi `409` của nút thanh toán qua cổng hay hộp thoại đang mở từ hóa đơn trước sang. */}
+          <InvoiceDetailContent key={invoiceQuery.data.id} invoice={invoiceQuery.data} />
         </>
       )}
     </section>
@@ -86,44 +92,79 @@ function InvoiceDetailContent({ invoice }: { invoice: InvoiceDetail }) {
   const actions = getTenantInvoiceActions(invoice)
   const contract = contractQuery.data
 
+  const typeLabel = getInvoiceTypeLabel(invoice.type)
+
   return (
     <>
-      <PageHeader
+      <DetailHeader
         title={contract ? `Hóa đơn phòng ${contract.room.code}` : `Hóa đơn #${invoice.id}`}
-        description={
-          contract
-            ? `${getInvoiceTypeLabel(invoice.type)} · ${contract.room.propertyName}`
-            : getInvoiceTypeLabel(invoice.type)
+        status={<StatusBadge kind="invoice" status={getInvoiceDisplayStatus(invoice)} />}
+        subtitle={
+          <>
+            {contract ? `${typeLabel} · ${contract.room.propertyName}` : typeLabel}
+            {' · '}
+            <Link to={`/tenant/contracts/${invoice.contractId}`} className="underline underline-offset-4">
+              Xem hợp đồng
+            </Link>
+          </>
         }
         action={
-          actions.canReportPayment && (
-            <Button type="button" size="page" onClick={() => setReportOpen(true)}>
-              <HandCoins />
-              Báo đã thanh toán
-            </Button>
+          // Hóa đơn nháp không khiếu nại được (FR-157); hóa đơn thanh lý (T6) chọn sẵn Khấu trừ thanh lý.
+          invoice.status !== 'Nhap' && (
+            <ComplaintButton
+              targetType="Invoice"
+              targetId={invoice.id}
+              targetLabel={getComplaintTargetLabel('Invoice', invoice.id, contract?.room)}
+              defaultCategory={getDefaultComplaintCategory('Invoice', { isSettlementInvoice: invoice.type === 'ThanhLy' })}
+            />
           )
         }
       />
-
-      <Link to={`/tenant/contracts/${invoice.contractId}`} className="-mt-3 self-start text-sm underline underline-offset-4">
-        Xem hợp đồng
-      </Link>
 
       {/* Hộp thoại nằm ngoài nút mở nó: server trả `409` (Chủ trọ vừa hủy, sửa hóa đơn) thì trang tải lại sang trạng
           thái mới, nút biến mất nhưng hộp thoại vẫn mở để hiện `detail`. */}
       <ReportPaymentDialog invoice={invoice} open={reportOpen} onOpenChange={setReportOpen} />
 
-      <InvoiceStatusNotice invoice={invoice} pendingReport={actions.pendingReport} />
+      <DetailLayout aside={invoice.type === 'ThanhLy' ? null : <InvoicePaymentSummary invoice={invoice} />}>
+        {actions.canReportPayment ? (
+          <ActionPanel
+            title={invoice.status === 'QuaHan' ? 'Hóa đơn đã quá hạn' : 'Hóa đơn còn phải trả'}
+            actions={
+              <Button type="button" size="page" onClick={() => setReportOpen(true)}>
+                <HandCoins />
+                Báo đã thanh toán
+              </Button>
+            }
+          >
+            <p>
+              {invoice.dueDate ? `Hạn thanh toán là ${formatDate(invoice.dueDate)}. ` : ''}
+              {invoice.gatewayPaymentAvailable
+                ? 'Thanh toán qua cổng để hệ thống tự ghi nhận, hoặc chuyển khoản phần còn phải trả rồi bấm Báo đã thanh toán kèm ảnh minh chứng.'
+                : 'Chuyển khoản phần còn phải trả rồi bấm Báo đã thanh toán kèm ảnh minh chứng.'}
+            </p>
+          </ActionPanel>
+        ) : (
+          <InvoiceStatusNotice invoice={invoice} pendingReport={actions.pendingReport} />
+        )}
 
-      {actions.canReportPayment && <PaymentSection invoice={invoice} />}
+        {/* Luôn gắn khối: `409` (hóa đơn vừa đổi trạng thái) thì trang tải lại, nút ẩn nhưng khối vẫn giữ `detail`.
+            Số tiền là phần còn phải trả từ hai số server trả, chỉ để hiển thị; `POST /payments` tự tính lại. */}
+        <GatewayPayButton
+          request={{ invoiceId: invoice.id }}
+          amount={invoice.totalAmount - invoice.paidAmount}
+          available={invoice.gatewayPaymentAvailable}
+        />
 
-      {invoice.type === 'ThanhLy' ? (
-        <SettlementReview invoice={invoice} />
-      ) : (
-        <InvoiceBreakdown invoice={invoice} invoicePath={(invoiceId) => `/tenant/invoices/${invoiceId}`} />
-      )}
+        {actions.canReportPayment && <PaymentSection invoice={invoice} />}
 
-      <PaymentReportList reports={invoice.paymentReports} />
+        {invoice.type === 'ThanhLy' ? (
+          <SettlementReview invoice={invoice} />
+        ) : (
+          <InvoiceBreakdown invoice={invoice} invoicePath={(invoiceId) => `/tenant/invoices/${invoiceId}`} />
+        )}
+
+        <PaymentReportList reports={invoice.paymentReports} />
+      </DetailLayout>
     </>
   )
 }
@@ -282,7 +323,7 @@ function ReportPaymentBody({ invoice, isPending, error, onSubmit }: ReportPaymen
     >
       <PaymentAmountField
         id={amountId}
-        label="Số tiền đã trả (₫)"
+        label="Số tiền đã trả"
         value={amount}
         onChange={setAmount}
         description="Trả một phần cũng được; không vượt phần còn phải trả."

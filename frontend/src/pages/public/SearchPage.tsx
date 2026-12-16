@@ -1,10 +1,12 @@
 import { isAxiosError } from 'axios'
-import { CircleAlert, ImageOff, SearchX, SlidersHorizontal } from 'lucide-react'
+import { CircleAlert, Ruler, SearchX, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import ApiErrorAlert from '@/components/ApiErrorAlert'
 import MoneyText from '@/components/MoneyText'
+import NaturalRoomSearchBox from '@/components/NaturalRoomSearchBox'
 import PageHeader from '@/components/PageHeader'
+import PropertyCoverImage from '@/components/PropertyCoverImage'
 import RoomSearchFilterForm from '@/components/RoomSearchFilterForm'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -21,10 +23,12 @@ import {
 } from '@/components/ui/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAmenities } from '@/hooks/useAmenities'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useLocations } from '@/hooks/useLocations'
 import { useRoomSearch } from '@/hooks/useRoomSearch'
 import { cn } from '@/lib/utils'
 import type { RoomSearchItem, RoomSearchParams } from '@/types/roomSearchTypes'
+import { formatRentPriceShort } from '@/utils/formatRentPriceShort'
 import {
   countActiveRoomSearchFilters,
   getRoomSearchErrorMessages,
@@ -49,13 +53,15 @@ const SORT_OPTIONS = [
 /**
  * P1 — Tìm phòng, trang chủ (docs/frontend-screens.md mục 2). Bộ lọc, sắp xếp và trang nằm trên query
  * của URL, trùng tên tham số của `GET /rooms/search`: tải lại, quay lại hay chia sẻ đường dẫn vẫn
- * giữ đúng kết quả. Dưới `lg` bộ lọc gập lại sau nút "Bộ lọc" để kết quả lên đầu.
+ * giữ đúng kết quả. Dưới `lg` bộ lọc gập lại sau nút "Bộ lọc" để kết quả lên đầu. Người đã đăng nhập thấy
+ * thêm ô "Tìm bằng câu hỏi" (Phase 2), điền bộ lọc vào URL như khi bấm Tìm ở form.
  */
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const params = parseRoomSearchParams(searchParams)
   const searchQuery = useRoomSearch(params)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const { data: user } = useCurrentUser()
   const activeFilterCount = countActiveRoomSearchFilters(params)
 
   const applyParams = (next: RoomSearchParams) => setSearchParams(toRoomSearchQuery(next))
@@ -65,6 +71,10 @@ export default function SearchPage() {
   return (
     <section className="flex flex-col gap-6">
       <PageHeader title="Tìm phòng trọ" description="Lọc theo khu vực, giá, diện tích và tiện ích bạn cần." />
+
+      {user && (
+        <NaturalRoomSearchBox params={params} currentSearch={searchParams.toString()} onApply={applyParams} />
+      )}
 
       {/* Dưới `lg` xếp một cột: thanh công cụ (có nút "Bộ lọc") → bộ lọc khi mở → kết quả. Từ `lg` bộ lọc
           là cột trái chiếm cả hai hàng, thanh công cụ và kết quả ở cột phải. */}
@@ -197,7 +207,7 @@ function FilterPanel({ params, onApply, onClear }: FilterPanelProps) {
 
   if (locationsQuery.isPending || amenitiesQuery.isPending) {
     return (
-      <div className="flex flex-col gap-5 rounded-xl border bg-card p-4" aria-busy="true">
+      <div className="flex flex-col gap-5 rounded-xl border bg-card p-4 shadow-sm md:p-5" aria-busy="true">
         {Array.from({ length: 5 }, (_, index) => (
           <div key={index} className="flex flex-col gap-2">
             <Skeleton className="h-4 w-1/3" />
@@ -231,38 +241,47 @@ function RoomCard({ room, listSearch }: { room: RoomSearchItem; listSearch: stri
     <Link
       to={`/rooms/${room.id}`}
       state={{ listSearch }}
-      className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {room.coverImageUrl ? (
-        <img
+      {/* Giá đè góc dưới trái ảnh để quét nhanh (docs/design-system.md mục 11); trình đọc màn hình đọc giá đầy đủ ở dưới. */}
+      <div className="relative">
+        <PropertyCoverImage
           src={room.coverImageUrl}
           alt={`Ảnh phòng ${room.code}`}
-          loading="lazy"
-          className="aspect-[4/3] w-full bg-muted object-cover"
+          aspect="photo"
+          missingText="Chủ trọ chưa đăng ảnh"
         />
-      ) : (
-        <div className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground">
-          <ImageOff aria-hidden className="size-8" />
-          <span className="sr-only">Phòng {room.code} chưa có ảnh</span>
-        </div>
-      )}
+        <span
+          aria-hidden="true"
+          className="absolute bottom-2.5 left-2.5 rounded-full bg-card px-3 py-1 text-[0.9375rem] font-bold text-primary tabular-nums shadow-sm"
+        >
+          {formatRentPriceShort(room.rentPrice)}/tháng
+        </span>
+      </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
-        <p className="text-lg font-semibold text-primary">
-          <MoneyText amount={room.rentPrice} /> <span className="text-sm font-normal text-muted-foreground">/ tháng</span>
+        <p className="sr-only">
+          Giá thuê <MoneyText amount={room.rentPrice} /> một tháng
         </p>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="font-medium wrap-anywhere">
+          <p className="font-semibold wrap-anywhere">
             Phòng {room.code} · {room.propertyName}
           </p>
           <p className="text-sm text-muted-foreground wrap-anywhere">
             {room.address}, {room.ward}, {room.city}
           </p>
         </div>
-        <p className="text-sm tabular-nums">
-          {room.area.toLocaleString('vi-VN')} m² · Tối đa {room.maxOccupants} người
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+          <span className="inline-flex items-center gap-1.5">
+            <Ruler aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.75} />
+            {room.area.toLocaleString('vi-VN')} m²
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <UsersRound aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.75} />
+            Tối đa {room.maxOccupants} người
+          </span>
         </p>
         {room.amenities.length > 0 && (
-          <ul className="mt-auto flex flex-wrap gap-1.5 pt-1">
+          <ul className="mt-auto flex flex-wrap gap-1.5 pt-1" aria-label="Tiện ích">
             {shownAmenities.map((amenity) => (
               <li key={amenity}>
                 <Badge variant="secondary">{amenity}</Badge>
@@ -270,7 +289,10 @@ function RoomCard({ room, listSearch }: { room: RoomSearchItem; listSearch: stri
             ))}
             {hiddenAmenityCount > 0 && (
               <li>
-                <Badge variant="outline">+{hiddenAmenityCount} tiện ích</Badge>
+                <Badge variant="secondary">
+                  +{hiddenAmenityCount}
+                  <span className="sr-only"> tiện ích khác</span>
+                </Badge>
               </li>
             )}
           </ul>

@@ -95,6 +95,10 @@ public record DepositRefundResponse(
 /// <summary>
 /// Chi tiết hợp đồng cho hai bên. <see cref="CancelledBy"/> là <c>Landlord</c>, <c>Tenant</c> hoặc
 /// <c>System</c>; <see cref="PaymentQr"/> chỉ có với Người thuê đứng tên khi hợp đồng chờ nhận cọc.
+/// <see cref="GatewayPaymentAvailable"/> là <c>true</c> khi người thuê đứng tên trả cọc qua cổng được — cùng điều kiện với
+/// <c>POST /payments</c> theo <c>contractId</c>, cổng đang bật, không phụ thuộc tài khoản nhận tiền (api-design mục 8).
+/// <see cref="ChangeRequestReason"/>, <see cref="ChangeRequestedAt"/> là lần người thuê yêu cầu sửa gần nhất (FR-84), null khi chưa
+/// từng yêu cầu hoặc Chủ trọ đã gửi lại.
 /// Ba trường cuối thuộc BP-10: <see cref="MoveOutNotice"/> null khi chưa có thông báo trả phòng,
 /// <see cref="SettlementInvoiceId"/> null khi chưa lập hóa đơn thanh lý — với Người thuê, null cả khi bảng chưa từng
 /// được gửi; bảng đã gửi rồi quay về Nháp thì vẫn có.
@@ -124,8 +128,11 @@ public record ContractDetailResponse(
     string? CancelReason,
     string? CancelledBy,
     DateTimeOffset? CancelledAt,
+    string? ChangeRequestReason,
+    DateTimeOffset? ChangeRequestedAt,
     DateTimeOffset? HoldExpiresAt,
     PaymentQrResponse? PaymentQr,
+    bool GatewayPaymentAvailable,
     DepositRefundResponse? DepositRefund,
     bool DepositRefundPending,
     MoveOutNoticeResponse? MoveOutNotice,

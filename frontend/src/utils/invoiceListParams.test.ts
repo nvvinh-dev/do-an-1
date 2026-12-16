@@ -7,6 +7,7 @@ describe('parseInvoiceListParams', () => {
       status: 'ChoXacNhan',
       month: undefined,
       propertyId: undefined,
+      sortBy: undefined,
       page: 1,
     })
     expect(
@@ -19,6 +20,7 @@ describe('parseInvoiceListParams', () => {
       status: undefined,
       month: '2026-10',
       propertyId: 13,
+      sortBy: undefined,
       page: 3,
     })
   })
@@ -26,7 +28,7 @@ describe('parseInvoiceListParams', () => {
   it('giá trị lạ thì coi như không lọc', () => {
     expect(
       parseInvoiceListParams(new URLSearchParams('status=Sai&month=2026-13&propertyId=-1&page=0'), 'landlord'),
-    ).toEqual({ status: undefined, month: undefined, propertyId: undefined, page: 1 })
+    ).toEqual({ status: undefined, month: undefined, propertyId: undefined, sortBy: undefined, page: 1 })
     expect(parseInvoiceListParams(new URLSearchParams('type=Khac&page=abc'), 'tenant')).toEqual({
       status: undefined,
       type: undefined,
@@ -42,6 +44,12 @@ describe('parseInvoiceListParams', () => {
     expect(tenant).not.toHaveProperty('month')
     expect(tenant).not.toHaveProperty('propertyId')
   })
+
+  it('L8 đọc sortBy=urgency, giá trị khác coi như kỳ mới trước; T5 không đọc sortBy từ URL', () => {
+    expect(parseInvoiceListParams(new URLSearchParams('sortBy=urgency'), 'landlord').sortBy).toBe('urgency')
+    expect(parseInvoiceListParams(new URLSearchParams('sortBy=dueDate'), 'landlord').sortBy).toBeUndefined()
+    expect(parseInvoiceListParams(new URLSearchParams('sortBy=urgency'), 'tenant')).not.toHaveProperty('sortBy')
+  })
 })
 
 describe('toInvoiceListSearch', () => {
@@ -51,5 +59,9 @@ describe('toInvoiceListSearch', () => {
       propertyId: '13',
     })
     expect(toInvoiceListSearch({})).toEqual({})
+  })
+
+  it('giữ sortBy trên URL như các bộ lọc khác', () => {
+    expect(toInvoiceListSearch({ status: 'QuaHan', sortBy: 'urgency' })).toEqual({ status: 'QuaHan', sortBy: 'urgency' })
   })
 })

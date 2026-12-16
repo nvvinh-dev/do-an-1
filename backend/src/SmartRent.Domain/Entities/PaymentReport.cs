@@ -3,8 +3,8 @@ using SmartRent.Domain.Enums;
 namespace SmartRent.Domain.Entities;
 
 /// <summary>
-/// Một lượt người thuê báo đã thanh toán kèm minh chứng.
-/// Chỉ Chủ trọ sở hữu mới xác nhận được. Một hóa đơn có thể có nhiều lượt báo.
+/// Một lượt thanh toán của hóa đơn: người thuê báo tay kèm minh chứng, chờ Chủ trọ sở hữu xác nhận; hoặc hệ thống ghi
+/// khi giao dịch qua cổng thanh toán giả lập thành công, ở DaXacNhan ngay (BR-29). Một hóa đơn có thể có nhiều lượt.
 /// </summary>
 public class PaymentReport
 {
@@ -14,11 +14,18 @@ public class PaymentReport
 
     public Invoice Invoice { get; set; } = null!;
 
+    public PaymentReportSource Source { get; set; }
+
+    /// <summary>Giao dịch sinh ra lượt này; có giá trị khi <see cref="Source"/> là CongThanhToan.</summary>
+    public long? PaymentTransactionId { get; set; }
+
+    public PaymentTransaction? PaymentTransaction { get; set; }
+
     /// <summary>Số tiền người thuê khai đã trả.</summary>
     public decimal ReportedAmount { get; set; }
 
-    /// <summary>Minh chứng chuyển khoản. Bắt buộc.</summary>
-    public string ProofImageUrl { get; set; } = string.Empty;
+    /// <summary>Minh chứng chuyển khoản: bắt buộc khi báo tay, không có khi trả qua cổng.</summary>
+    public string? ProofImageUrl { get; set; }
 
     public DateTimeOffset ReportedAt { get; set; }
 

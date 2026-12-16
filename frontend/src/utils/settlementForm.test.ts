@@ -132,6 +132,7 @@ const DRAFT: InvoiceDetail = {
   ],
   paymentReports: [],
   paymentQr: null,
+  gatewayPaymentAvailable: false,
   sentAt: '2026-11-11T02:00:00Z',
   tenantConfirmedAt: null,
   changeRequestReason: 'Kính đã vỡ từ trước khi tôi vào ở',

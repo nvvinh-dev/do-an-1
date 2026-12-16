@@ -5,6 +5,7 @@ import MoneyText from '@/components/MoneyText'
 import StatusBadge from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import EmptyIllustration from '@/components/EmptyIllustration'
 import {
   Pagination,
   PaginationContent,
@@ -16,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { InvoiceListItem } from '@/types/invoiceTypes'
 import { formatDate } from '@/utils/formatDate'
+import { getInvoiceDisplayStatus, isRefundInvoice } from '@/utils/getInvoiceDisplayStatus'
 import { getInvoiceTypeLabel } from '@/utils/invoiceTypeLabels'
 
 interface InvoiceListViewProps {
@@ -50,7 +52,14 @@ function InvoicePeriod({ invoice }: { invoice: InvoiceListItem }) {
 }
 
 function InvoiceAmount({ invoice, className }: { invoice: InvoiceListItem; className?: string }) {
-  return <MoneyText amount={invoice.totalAmount} settlementBalance={invoice.type === 'ThanhLy'} className={className} />
+  return (
+    <MoneyText
+      amount={invoice.totalAmount}
+      settlementBalance={invoice.type === 'ThanhLy'}
+      settled={invoice.status === 'DaThanhToan'}
+      className={className}
+    />
+  )
 }
 
 function InvoiceCards({ invoices, basePath, listSearch, showTenant }: InvoiceListViewProps) {
@@ -61,11 +70,11 @@ function InvoiceCards({ invoices, basePath, listSearch, showTenant }: InvoiceLis
           <Link
             to={`${basePath}/${invoice.id}`}
             state={{ listSearch }}
-            className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium wrap-anywhere">Phòng {invoice.roomCode}</span>
-              <StatusBadge kind="invoice" status={invoice.status} />
+              <span className="font-semibold wrap-anywhere">Phòng {invoice.roomCode}</span>
+              <StatusBadge kind="invoice" status={getInvoiceDisplayStatus(invoice)} />
             </div>
             <p className="text-sm text-muted-foreground wrap-anywhere">{invoice.propertyName}</p>
             <p className="text-sm">
@@ -85,7 +94,7 @@ function InvoiceCards({ invoices, basePath, listSearch, showTenant }: InvoiceLis
 
 function InvoiceTable({ invoices, basePath, listSearch, showTenant }: InvoiceListViewProps) {
   return (
-    <div className="hidden rounded-xl border bg-card shadow-sm md:block">
+    <div className="hidden overflow-hidden rounded-xl border bg-card shadow-sm md:block">
       <Table>
         <TableHeader>
           <TableRow>
@@ -104,7 +113,7 @@ function InvoiceTable({ invoices, basePath, listSearch, showTenant }: InvoiceLis
                   <Link
                     to={`${basePath}/${invoice.id}`}
                     state={{ listSearch }}
-                    className="font-medium wrap-anywhere underline-offset-4 hover:underline"
+                    className="font-semibold wrap-anywhere underline-offset-4 hover:underline"
                   >
                     Phòng {invoice.roomCode}
                   </Link>
@@ -119,15 +128,17 @@ function InvoiceTable({ invoices, basePath, listSearch, showTenant }: InvoiceLis
               </TableCell>
               {showTenant && <TableCell className="py-3 whitespace-normal wrap-anywhere">{invoice.tenantName}</TableCell>}
               <TableCell className="py-3">
-                <StatusBadge kind="invoice" status={invoice.status} />
+                <StatusBadge kind="invoice" status={getInvoiceDisplayStatus(invoice)} />
               </TableCell>
               {/* Gộp tổng, đã thu và hạn vào một cột để bảng vừa màn 768px. */}
               <TableCell className="px-4 py-3 text-right">
                 <div className="flex flex-col items-end gap-1">
                   <InvoiceAmount invoice={invoice} className="font-medium" />
-                  <span className="text-muted-foreground">
-                    Đã thu <MoneyText amount={invoice.paidAmount} />
-                  </span>
+                  {!isRefundInvoice(invoice) && (
+                    <span className="text-muted-foreground">
+                      Đã thu <MoneyText amount={invoice.paidAmount} />
+                    </span>
+                  )}
                   {invoice.dueDate && <span className="text-muted-foreground">Hạn {formatDate(invoice.dueDate)}</span>}
                 </div>
               </TableCell>
@@ -255,9 +266,7 @@ export function InvoiceListEmpty({
   return (
     <Empty className="border">
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Receipt />
-        </EmptyMedia>
+        <EmptyIllustration kind="receipt" />
         <EmptyTitle>Chưa có hóa đơn nào</EmptyTitle>
         <EmptyDescription>{emptyDescription}</EmptyDescription>
       </EmptyHeader>

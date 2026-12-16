@@ -1,10 +1,12 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using SmartRent.Api.Contracts;
 using SmartRent.Domain;
 using SmartRent.Domain.Entities;
 using SmartRent.Domain.Enums;
+using SmartRent.Infrastructure.Payments;
 using SmartRent.Infrastructure.Persistence;
 using SmartRent.Infrastructure.Storage;
 
@@ -29,19 +31,22 @@ public class InvoiceService
     private readonly Notifier _notifier;
     private readonly IFileStorage _fileStorage;
     private readonly InvoiceDetailBuilder _invoiceDetailBuilder;
+    private readonly PaymentGatewayOptions _paymentGateway;
 
     public InvoiceService(
         AppDbContext db,
         AuditLogger auditLogger,
         Notifier notifier,
         IFileStorage fileStorage,
-        InvoiceDetailBuilder invoiceDetailBuilder)
+        InvoiceDetailBuilder invoiceDetailBuilder,
+        IOptions<PaymentGatewayOptions> paymentGateway)
     {
         _db = db;
         _auditLogger = auditLogger;
         _notifier = notifier;
         _fileStorage = fileStorage;
         _invoiceDetailBuilder = invoiceDetailBuilder;
+        _paymentGateway = paymentGateway.Value;
     }
 
     /// <summary>
@@ -67,57 +72,21 @@ public class InvoiceService
             return ServiceResult<InvoiceDetailResponse>.Fail(StatusCodes.Status404NotFound, ContractNotFoundMessage);
         }
 
-        var today = VietnamTime.DateOf(DateTimeOffset.UtcNow);
-
-        if (!contract.CanCreatePeriodicInvoice(today))
-        {
-            return ServiceResult<InvoiceDetailResponse>.Fail(
-                StatusCodes.Status409Conflict,
-                Contract.OccupyingStatuses.Contains(contract.Status)
-                    ? $"Hợp đồng chưa tới ngày bắt đầu ({contract.StartDate:dd/MM/yyyy}) nên chưa lập được hóa đơn."
-                    : "Chỉ lập được hóa đơn định kỳ khi hợp đồng đang hiệu lực, sắp hết hạn hoặc đang thanh lý.");
-        }
-
         var invoices = await _db.Invoices
             .AsNoTracking()
             .Where(i => i.ContractId == contractId)
             .ToListAsync(cancellationToken);
 
-        if (invoices.Any(i => i.Type == InvoiceType.ThanhLy))
+        var periodResult = ResolveNextPeriod(contract, invoices, VietnamTime.DateOf(DateTimeOffset.UtcNow));
+
+        if (!periodResult.Succeeded)
         {
-            return ServiceResult<InvoiceDetailResponse>.Fail(
-                StatusCodes.Status409Conflict,
-                "Hợp đồng đã có hóa đơn thanh lý, tiền phòng đã tính tới ngày trả phòng thực tế. " +
-                "Không lập thêm hóa đơn định kỳ.");
+            return ServiceResult<InvoiceDetailResponse>.Fail(periodResult.StatusCode, periodResult.Error!);
         }
 
-        if (invoices.Any(i => i.Type == InvoiceType.DinhKy && i.Status == InvoiceStatus.Nhap))
-        {
-            return ServiceResult<InvoiceDetailResponse>.Fail(
-                StatusCodes.Status409Conflict,
-                "Hợp đồng còn hóa đơn định kỳ ở Nháp. Phát hành, sửa hoặc hủy hóa đơn đó trước khi lập kỳ kế tiếp.");
-        }
-
-        var period = contract.NextBillingPeriod(invoices);
-
-        if (contract.IsPeriodicInvoiceBlockedByMoveOut(period))
-        {
-            return ServiceResult<InvoiceDetailResponse>.Fail(
-                StatusCodes.Status409Conflict,
-                $"Hợp đồng có thông báo trả phòng ngày {contract.ExpectedMoveOutDate:dd/MM/yyyy}: hóa đơn định kỳ dừng ở " +
-                $"tháng trước tháng trả phòng, kỳ {period.Start:MM/yyyy} thuộc hóa đơn thanh lý.");
-        }
-
-        // Tới đây hợp đồng đã tới ngày bắt đầu, nên kỳ kế tiếp lập được từ ngày 25 của tháng đó (FR-91).
-        if (!period.CanBeInvoicedOn(today))
-        {
-            return ServiceResult<InvoiceDetailResponse>.Fail(
-                StatusCodes.Status409Conflict,
-                $"Chưa tới lúc lập hóa đơn kỳ {period.Start:dd/MM/yyyy} – {period.End:dd/MM/yyyy}: " +
-                $"lập được từ ngày 25/{period.Start:MM/yyyy}.");
-        }
-
-        var prepared = await PreparePeriodicInvoiceAsync(landlordUserId, contract, invoices, request, cancellationToken);
+        var period = periodResult.Value!;
+        var prepared = await PreparePeriodicInvoiceAsync(
+            landlordUserId, contract, invoices, request, checkMeterPhotos: true, cancellationToken);
 
         if (!prepared.Succeeded)
         {
@@ -127,7 +96,7 @@ public class InvoiceService
         var draft = prepared.Value!;
         var amounts = InvoiceCalculator.CalculatePeriodic(contract, period, draft.Electricity, draft.Water, draft.Lines);
 
-        if (AmountsError(amounts) is { } amountsError)
+        if (AmountsError<InvoiceDetailResponse>(amounts) is { } amountsError)
         {
             return amountsError;
         }
@@ -172,7 +141,227 @@ public class InvoiceService
         await transaction.CommitAsync(cancellationToken);
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr: null, includeFilePaths: true, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice, paymentQr: null, includeFilePaths: true, gatewayPaymentAvailable: false, cancellationToken));
+    }
+
+    /// <summary>
+    /// Kỳ và chỉ số cũ của hóa đơn định kỳ mà <see cref="CreatePeriodicInvoiceAsync"/> sẽ lập nếu gọi lúc này
+    /// (api-design mục 9). Không lập được thì trả đúng 409 của lúc lập.
+    /// </summary>
+    public async Task<ServiceResult<NextInvoicePeriodResponse>> GetNextPeriodAsync(
+        long landlordUserId,
+        long contractId,
+        CancellationToken cancellationToken = default)
+    {
+        var contract = await _db.Contracts
+            .AsNoTracking()
+            .Include(c => c.Invoices)
+            .FirstOrDefaultAsync(
+                c => c.Id == contractId && c.Room.Property.LandlordUserId == landlordUserId,
+                cancellationToken);
+
+        if (contract is null)
+        {
+            return ServiceResult<NextInvoicePeriodResponse>.Fail(StatusCodes.Status404NotFound, ContractNotFoundMessage);
+        }
+
+        var invoices = contract.Invoices.ToList();
+        var periodResult = ResolveNextPeriod(contract, invoices, VietnamTime.DateOf(DateTimeOffset.UtcNow));
+
+        if (!periodResult.Succeeded)
+        {
+            return ServiceResult<NextInvoicePeriodResponse>.Fail(periodResult.StatusCode, periodResult.Error!);
+        }
+
+        var period = periodResult.Value!;
+        var (electricity, water) = contract.LatestMeterIndexes(invoices);
+
+        return ServiceResult<NextInvoicePeriodResponse>.Ok(new NextInvoicePeriodResponse(
+            period.Start, period.End, period.DaysCharged, period.DaysInMonth, electricity, water));
+    }
+
+    /// <summary>
+    /// Danh sách cho màn Chốt số tháng này (api-design mục 9): hợp đồng của Chủ trọ lập được hóa đơn định kỳ hôm nay —
+    /// cùng <see cref="ResolveNextPeriod"/> với lúc lập — hoặc còn hóa đơn định kỳ Nháp chờ phát hành. Xếp theo tên khu
+    /// trọ rồi mã phòng. Khu trọ không thuộc Chủ trọ cho danh sách rỗng, như bộ lọc của <see cref="ListAsync"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<BillingQueueItemResponse>> GetBillingQueueAsync(
+        long landlordUserId,
+        long? propertyId,
+        CancellationToken cancellationToken = default)
+    {
+        var query = BillingQueueCandidates(landlordUserId);
+
+        if (propertyId is { } id)
+        {
+            query = query.Where(c => c.Room.PropertyId == id);
+        }
+
+        var contracts = await query
+            .Include(c => c.Invoices)
+            .Include(c => c.Room)
+            .ThenInclude(r => r.Property)
+            .OrderBy(c => c.Room.Property.Name)
+            .ThenBy(c => c.Room.Code)
+            .ThenBy(c => c.Id)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+        var tenantIds = contracts.Select(c => c.TenantUserId).Distinct().ToList();
+        var tenantNames = await _db.Users
+            .AsNoTracking()
+            .Where(u => tenantIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+
+        var today = VietnamTime.DateOf(DateTimeOffset.UtcNow);
+        var items = new List<BillingQueueItemResponse>();
+
+        foreach (var contract in contracts)
+        {
+            var invoices = contract.Invoices.ToList();
+
+            var entry = BillingQueueEntryOf(contract, invoices, today);
+
+            if (entry is null)
+            {
+                continue;
+            }
+
+            var (draft, period) = entry.Value;
+
+            (decimal Electricity, decimal Water)? previous = period is null ? null : contract.LatestMeterIndexes(invoices);
+
+            items.Add(new BillingQueueItemResponse(
+                contract.Id,
+                contract.Room.Code,
+                contract.Room.Property.Name,
+                tenantNames.GetValueOrDefault(contract.TenantUserId) ?? string.Empty,
+                contract.ElectricityUnitPrice,
+                contract.WaterUnitPrice,
+                period?.Start,
+                period?.End,
+                period?.DaysCharged,
+                period?.DaysInMonth,
+                previous?.Electricity,
+                previous?.Water,
+                draft?.Id));
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Số dòng của <see cref="GetBillingQueueAsync"/> trên mọi khu trọ của Chủ trọ — <c>invoicesToCreate</c> ở dashboard
+    /// (api-design mục 12), cùng điều kiện để số trên dashboard bằng số dòng màn Chốt số tháng này mở ra.
+    /// </summary>
+    public async Task<int> CountBillingQueueAsync(long landlordUserId, CancellationToken cancellationToken = default)
+    {
+        var contracts = await BillingQueueCandidates(landlordUserId)
+            .Include(c => c.Invoices)
+            .ToListAsync(cancellationToken);
+
+        var today = VietnamTime.DateOf(DateTimeOffset.UtcNow);
+
+        return contracts.Count(c => BillingQueueEntryOf(c, c.Invoices.ToList(), today) is not null);
+    }
+
+    /// <summary>Hợp đồng có thể nằm trong danh sách Chốt số: đang ở phòng hoặc còn hóa đơn định kỳ Nháp.</summary>
+    private IQueryable<Contract> BillingQueueCandidates(long landlordUserId)
+        => _db.Contracts
+            .AsNoTracking()
+            .Where(c => c.Room.Property.LandlordUserId == landlordUserId)
+            .Where(c => Contract.OccupyingStatuses.Contains(c.Status)
+                || c.Invoices.Any(i => i.Type == InvoiceType.DinhKy && i.Status == InvoiceStatus.Nhap));
+
+    /// <summary>
+    /// Hóa đơn định kỳ Nháp chờ phát hành, hoặc kỳ kế tiếp lập được hôm nay theo <see cref="ResolveNextPeriod"/>; null khi
+    /// hợp đồng không thuộc danh sách Chốt số.
+    /// </summary>
+    private static (Invoice? Draft, BillingPeriod? Period)? BillingQueueEntryOf(
+        Contract contract,
+        IReadOnlyList<Invoice> invoices,
+        DateOnly today)
+    {
+        var draft = invoices.FirstOrDefault(i => i.Type == InvoiceType.DinhKy && i.Status == InvoiceStatus.Nhap);
+
+        if (draft is not null)
+        {
+            return (draft, null);
+        }
+
+        var periodResult = ResolveNextPeriod(contract, invoices, today);
+
+        return periodResult.Succeeded ? (null, periodResult.Value) : null;
+    }
+
+    /// <summary>
+    /// Tính thử hóa đơn định kỳ kỳ kế tiếp với body của lúc lập: cùng kiểm tra và cùng công thức (BR-14, BR-15) nhưng
+    /// không lưu, không ghi nhật ký, không gửi thông báo, không kiểm tra ảnh đồng hồ (api-design mục 9).
+    /// </summary>
+    public async Task<ServiceResult<InvoicePreviewResponse>> PreviewPeriodicInvoiceAsync(
+        long landlordUserId,
+        long contractId,
+        PeriodicInvoiceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var contract = await _db.Contracts
+            .AsNoTracking()
+            .Include(c => c.ServiceFees)
+            .Include(c => c.Invoices)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(
+                c => c.Id == contractId && c.Room.Property.LandlordUserId == landlordUserId,
+                cancellationToken);
+
+        if (contract is null)
+        {
+            return ServiceResult<InvoicePreviewResponse>.Fail(StatusCodes.Status404NotFound, ContractNotFoundMessage);
+        }
+
+        var invoices = contract.Invoices.ToList();
+        var periodResult = ResolveNextPeriod(contract, invoices, VietnamTime.DateOf(DateTimeOffset.UtcNow));
+
+        if (!periodResult.Succeeded)
+        {
+            return ServiceResult<InvoicePreviewResponse>.Fail(periodResult.StatusCode, periodResult.Error!);
+        }
+
+        var prepared = await PreparePeriodicInvoiceAsync(
+            landlordUserId, contract, invoices, request, checkMeterPhotos: false, cancellationToken);
+
+        if (!prepared.Succeeded)
+        {
+            return ServiceResult<InvoicePreviewResponse>.Fail(prepared.StatusCode, prepared.Error!);
+        }
+
+        var period = periodResult.Value!;
+        var draft = prepared.Value!;
+        var amounts = InvoiceCalculator.CalculatePeriodic(contract, period, draft.Electricity, draft.Water, draft.Lines);
+
+        if (AmountsError<InvoicePreviewResponse>(amounts) is { } amountsError)
+        {
+            return amountsError;
+        }
+
+        return ServiceResult<InvoicePreviewResponse>.Ok(new InvoicePreviewResponse(
+            period.Start,
+            period.End,
+            period.DaysCharged,
+            period.DaysInMonth,
+            draft.Electricity.Previous,
+            draft.Electricity.Current,
+            contract.ElectricityUnitPrice,
+            amounts.ElectricityAmount,
+            draft.Water.Previous,
+            draft.Water.Current,
+            contract.WaterUnitPrice,
+            amounts.WaterAmount,
+            amounts.RentAmount,
+            contract.ServiceFees.OrderBy(f => f.Id).Select(f => new ContractServiceFeeResponse(f.Name, f.Amount)).ToList(),
+            amounts.ServiceFeeAmount,
+            amounts.AdjustmentAmount,
+            amounts.TotalAmount));
     }
 
     /// <summary>
@@ -214,7 +403,8 @@ public class InvoiceService
 
         var contract = invoice.Contract;
         var otherInvoices = contractInvoices.Where(i => i.Id != invoice.Id).ToList();
-        var prepared = await PreparePeriodicInvoiceAsync(landlordUserId, contract, otherInvoices, request, cancellationToken);
+        var prepared = await PreparePeriodicInvoiceAsync(
+            landlordUserId, contract, otherInvoices, request, checkMeterPhotos: true, cancellationToken);
 
         if (!prepared.Succeeded)
         {
@@ -225,7 +415,7 @@ public class InvoiceService
         var period = new BillingPeriod(invoice.PeriodStart, invoice.PeriodEnd);
         var amounts = InvoiceCalculator.CalculatePeriodic(contract, period, draft.Electricity, draft.Water, draft.Lines);
 
-        if (AmountsError(amounts) is { } amountsError)
+        if (AmountsError<InvoiceDetailResponse>(amounts) is { } amountsError)
         {
             return amountsError;
         }
@@ -263,7 +453,8 @@ public class InvoiceService
         await _db.SaveChangesAsync(cancellationToken);
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr: null, includeFilePaths: true, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice, paymentQr: null, includeFilePaths: true, gatewayPaymentAvailable: false, cancellationToken));
     }
 
     /// <summary>
@@ -639,6 +830,7 @@ public class InvoiceService
             .ThenInclude(r => r.Property)
             .Include(i => i.Lines)
             .Include(i => i.PaymentReports)
+            .ThenInclude(p => p.PaymentTransaction)
             .AsSplitQuery()
             .FirstOrDefaultAsync(
                 i => i.Id == id
@@ -670,7 +862,12 @@ public class InvoiceService
         }
 
         return ServiceResult<InvoiceDetailResponse>.Ok(
-            await _invoiceDetailBuilder.BuildAsync(invoice, paymentQr, includeFilePaths: !viewerIsTenant, cancellationToken));
+            await _invoiceDetailBuilder.BuildAsync(
+                invoice,
+                paymentQr,
+                includeFilePaths: !viewerIsTenant,
+                gatewayPaymentAvailable: viewerIsTenant && _paymentGateway.IsEnabled && invoice.CanPayViaGateway,
+                cancellationToken));
     }
 
     /// <summary>
@@ -764,7 +961,9 @@ public class InvoiceService
 
         var total = await query.CountAsync(cancellationToken);
 
-        var items = await OrderNewestFirst(query)
+        var ordered = filter.SortByUrgency ? OrderUrgentFirst(query) : OrderNewestFirst(query);
+
+        var items = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(i => new InvoiceListItemResponse(
@@ -831,6 +1030,33 @@ public class InvoiceService
     /// </summary>
     private static IQueryable<Invoice> OrderNewestFirst(IQueryable<Invoice> invoices)
         => invoices.OrderByDescending(i => i.PeriodStart).ThenByDescending(i => i.Id);
+
+    /// <summary>
+    /// <c>sortBy=urgency</c> (api-design mục 9): quá hạn trước, rồi hóa đơn còn phải trả hoặc chờ xử lý tiền, hai nhóm
+    /// này theo hạn gần nhất (không có hạn đứng cuối nhóm); còn lại kỳ mới trước như <see cref="OrderNewestFirst"/>.
+    /// </summary>
+    private static IQueryable<Invoice> OrderUrgentFirst(IQueryable<Invoice> invoices)
+        // Cột status lưu dạng chữ, sắp theo chữ không ra thứ tự nhóm nên đổi sang số ngay trong câu truy vấn.
+        => invoices
+            .OrderBy(i => i.Status == InvoiceStatus.QuaHan ? 0 : AwaitingPaymentStatuses.Contains(i.Status) ? 1 : 2)
+            // Hai nhóm đầu theo hạn gần nhất; nhóm còn lại không xét hạn. Hóa đơn thiếu hạn đứng sau trong cùng nhóm.
+            .ThenBy(i => i.Status == InvoiceStatus.QuaHan || AwaitingPaymentStatuses.Contains(i.Status)
+                ? i.DueDate == null
+                : false)
+            .ThenBy(i => i.Status == InvoiceStatus.QuaHan || AwaitingPaymentStatuses.Contains(i.Status)
+                ? i.DueDate
+                : null)
+            .ThenByDescending(i => i.PeriodStart)
+            .ThenByDescending(i => i.Id);
+
+    /// <summary>Nhóm thứ hai của <see cref="OrderUrgentFirst"/>: tiền giữa hai bên chưa xong nhưng chưa quá hạn.</summary>
+    private static readonly InvoiceStatus[] AwaitingPaymentStatuses =
+    [
+        InvoiceStatus.ChuaThanhToan,
+        InvoiceStatus.ThanhToanMotPhan,
+        InvoiceStatus.ChoXacNhan,
+        InvoiceStatus.ChoHoanCoc,
+    ];
 
     /// <summary>Hóa đơn thuộc phòng của Chủ trọ, kèm hợp đồng, phòng và khu trọ để ghi nội dung thông báo.</summary>
     private Task<Invoice?> FindOwnedAsync(long landlordUserId, long id, CancellationToken cancellationToken)
@@ -925,18 +1151,73 @@ public class InvoiceService
               "dòng điều chỉnh ở hóa đơn kỳ kế tiếp.";
     }
 
+    /// <summary>
+    /// Kỳ kế tiếp của hợp đồng nếu lập được hóa đơn định kỳ hôm nay, hoặc 409 kèm lý do (FR-91, FR-93, BR-17) — dùng chung
+    /// cho lập, xem trước và GET next-period để ba nơi luôn cùng một câu trả lời.
+    /// </summary>
+    /// <param name="invoices">Mọi hóa đơn của hợp đồng, kể cả đã hủy.</param>
+    private static ServiceResult<BillingPeriod> ResolveNextPeriod(
+        Contract contract,
+        IReadOnlyList<Invoice> invoices,
+        DateOnly today)
+    {
+        if (!contract.CanCreatePeriodicInvoice(today))
+        {
+            return ServiceResult<BillingPeriod>.Fail(
+                StatusCodes.Status409Conflict,
+                Contract.OccupyingStatuses.Contains(contract.Status)
+                    ? $"Hợp đồng chưa tới ngày bắt đầu ({contract.StartDate:dd/MM/yyyy}) nên chưa lập được hóa đơn."
+                    : "Chỉ lập được hóa đơn định kỳ khi hợp đồng đang hiệu lực, sắp hết hạn hoặc đang thanh lý.");
+        }
+
+        if (invoices.Any(i => i.Type == InvoiceType.ThanhLy))
+        {
+            return ServiceResult<BillingPeriod>.Fail(
+                StatusCodes.Status409Conflict,
+                "Hợp đồng đã có hóa đơn thanh lý, tiền phòng đã tính tới ngày trả phòng thực tế. " +
+                "Không lập thêm hóa đơn định kỳ.");
+        }
+
+        if (invoices.Any(i => i.Type == InvoiceType.DinhKy && i.Status == InvoiceStatus.Nhap))
+        {
+            return ServiceResult<BillingPeriod>.Fail(
+                StatusCodes.Status409Conflict,
+                "Hợp đồng còn hóa đơn định kỳ ở Nháp. Phát hành, sửa hoặc hủy hóa đơn đó trước khi lập kỳ kế tiếp.");
+        }
+
+        var period = contract.NextBillingPeriod(invoices);
+
+        if (contract.IsPeriodicInvoiceBlockedByMoveOut(period))
+        {
+            return ServiceResult<BillingPeriod>.Fail(
+                StatusCodes.Status409Conflict,
+                $"Hợp đồng có thông báo trả phòng ngày {contract.ExpectedMoveOutDate:dd/MM/yyyy}: hóa đơn định kỳ dừng ở " +
+                $"tháng trước tháng trả phòng, kỳ {period.Start:MM/yyyy} thuộc hóa đơn thanh lý.");
+        }
+
+        // Tới đây hợp đồng đã tới ngày bắt đầu, nên kỳ kế tiếp lập được từ ngày 25 của tháng đó (FR-91).
+        if (!period.CanBeInvoicedOn(today))
+        {
+            return ServiceResult<BillingPeriod>.Fail(
+                StatusCodes.Status409Conflict,
+                $"Chưa tới lúc lập hóa đơn kỳ {period.Start:dd/MM/yyyy} – {period.End:dd/MM/yyyy}: " +
+                $"lập được từ ngày 25/{period.Start:MM/yyyy}.");
+        }
+
+        return ServiceResult<BillingPeriod>.Ok(period);
+    }
+
     /// <summary>422 khi số tiền tính ra vượt cột tiền, hoặc tổng hóa đơn định kỳ âm (FR-41); null khi hợp lệ.</summary>
-    private static ServiceResult<InvoiceDetailResponse>? AmountsError(PeriodicInvoiceAmounts amounts)
+    private static ServiceResult<T>? AmountsError<T>(PeriodicInvoiceAmounts amounts)
     {
         if (!amounts.FitsMoneyColumns)
         {
-            return ServiceResult<InvoiceDetailResponse>.Fail(
-                StatusCodes.Status422UnprocessableEntity, AmountTooLargeMessage);
+            return ServiceResult<T>.Fail(StatusCodes.Status422UnprocessableEntity, AmountTooLargeMessage);
         }
 
         return amounts.IsTotalAllowed
             ? null
-            : ServiceResult<InvoiceDetailResponse>.Fail(
+            : ServiceResult<T>.Fail(
                 StatusCodes.Status422UnprocessableEntity,
                 "Tổng hóa đơn định kỳ không được âm. Khoản giảm lớn hơn tiền tháng thì chia sang các kỳ sau.");
     }
@@ -947,11 +1228,13 @@ public class InvoiceService
     /// Storage.
     /// </summary>
     /// <param name="otherInvoices">Các hóa đơn khác của hợp đồng — tính chỉ số cũ và đối chiếu hóa đơn được điều chỉnh.</param>
+    /// <param name="checkMeterPhotos">False khi xem trước: ảnh đồng hồ bị bỏ qua.</param>
     private async Task<ServiceResult<PeriodicInvoiceDraft>> PreparePeriodicInvoiceAsync(
         long landlordUserId,
         Contract contract,
         IReadOnlyList<Invoice> otherInvoices,
         PeriodicInvoiceRequest request,
+        bool checkMeterPhotos,
         CancellationToken cancellationToken)
     {
         var lines = new List<InvoiceLine>();
@@ -1000,7 +1283,8 @@ public class InvoiceService
                 $"Chỉ số mới không được nhỏ hơn chỉ số cũ (điện {electricity.Previous}, nước {water.Previous}).");
         }
 
-        if (!await AreMeterPhotosOwnedAsync(landlordUserId, request, cancellationToken))
+        // Xem trước không lưu ảnh nên không cần gọi Storage (api-design mục 9).
+        if (checkMeterPhotos && !await AreMeterPhotosOwnedAsync(landlordUserId, request, cancellationToken))
         {
             return ServiceResult<PeriodicInvoiceDraft>.Fail(
                 StatusCodes.Status422UnprocessableEntity,

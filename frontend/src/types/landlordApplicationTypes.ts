@@ -61,6 +61,8 @@ export interface LandlordApplicationDetail {
   submittedAt: string
   reviewedAt: string | null
   rejectReason: string | null
+  /** Người nộp có hồ sơ khác ở `DaThuHoi`: từng bị thu hồi vai trò Chủ trọ (FR-168). */
+  previouslyRevoked: boolean
 }
 
 /** Body của `POST /admin/landlord-applications/{id}/approve`: số Admin đã gọi xác minh. */

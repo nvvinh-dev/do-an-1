@@ -66,6 +66,8 @@ public class CompleteSettlementRequestValidator : AbstractValidator<CompleteSett
             .When(x => x.RoomNextStatus is not null)
             .WithMessage("Sau thanh lý, phòng chỉ chuyển sang Trống hoặc Bảo trì.");
 
-        RuleFor(x => x.RefundMethod).IsInEnum();
+        RuleFor(x => x.RefundMethod)
+            .Must(m => m is null || PaymentMethods.Manual.Contains(m.Value))
+            .WithMessage("Hình thức chỉ được là tiền mặt hoặc chuyển khoản.");
     }
 }

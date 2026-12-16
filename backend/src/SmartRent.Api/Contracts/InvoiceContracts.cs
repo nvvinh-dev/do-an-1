@@ -26,6 +26,61 @@ public record InvoiceAdjustmentLineRequest(
     decimal? Amount,
     long? RelatedInvoiceId);
 
+/// <summary>
+/// GET /contracts/{contractId}/invoices/next-period: kỳ và chỉ số cũ của hóa đơn định kỳ sắp lập (api-design mục 9).
+/// <see cref="DaysCharged"/> nhỏ hơn <see cref="DaysInMonth"/> khi kỳ không trọn tháng.
+/// </summary>
+public record NextInvoicePeriodResponse(
+    DateOnly PeriodStart,
+    DateOnly PeriodEnd,
+    int DaysCharged,
+    int DaysInMonth,
+    decimal PreviousElectricityIndex,
+    decimal PreviousWaterIndex);
+
+/// <summary>
+/// Một dòng của GET /invoices/billing-queue (api-design mục 9). Hợp đồng lập được hóa đơn định kỳ hôm nay có kỳ và chỉ
+/// số cũ như <see cref="NextInvoicePeriodResponse"/>, <see cref="DraftInvoiceId"/> null; hợp đồng còn hóa đơn định kỳ
+/// Nháp có <see cref="DraftInvoiceId"/>, sáu trường kỳ và chỉ số cũ null.
+/// </summary>
+public record BillingQueueItemResponse(
+    long ContractId,
+    string RoomCode,
+    string PropertyName,
+    string TenantName,
+    decimal ElectricityUnitPrice,
+    decimal WaterUnitPrice,
+    DateOnly? PeriodStart,
+    DateOnly? PeriodEnd,
+    int? DaysCharged,
+    int? DaysInMonth,
+    decimal? PreviousElectricityIndex,
+    decimal? PreviousWaterIndex,
+    long? DraftInvoiceId);
+
+/// <summary>
+/// POST /contracts/{contractId}/invoices/preview: cách tính của hóa đơn định kỳ kỳ kế tiếp, không lưu (api-design mục 9).
+/// Cùng tên trường với <see cref="InvoiceDetailResponse"/>; <see cref="AdjustmentAmount"/> là tổng các dòng điều chỉnh.
+/// </summary>
+public record InvoicePreviewResponse(
+    DateOnly PeriodStart,
+    DateOnly PeriodEnd,
+    int DaysCharged,
+    int DaysInMonth,
+    decimal PreviousElectricityIndex,
+    decimal CurrentElectricityIndex,
+    decimal ElectricityUnitPrice,
+    decimal ElectricityAmount,
+    decimal PreviousWaterIndex,
+    decimal CurrentWaterIndex,
+    decimal WaterUnitPrice,
+    decimal WaterAmount,
+    decimal RentAmount,
+    IReadOnlyList<ContractServiceFeeResponse> ServiceFees,
+    decimal ServiceFeeAmount,
+    decimal AdjustmentAmount,
+    decimal TotalAmount);
+
 /// <summary>FR-52: hủy hóa đơn định kỳ mới nhất chưa thu đồng nào, lý do bắt buộc.</summary>
 public record CancelInvoiceRequest(string Reason);
 
@@ -46,14 +101,21 @@ public record RejectPaymentRequest(string Reason);
 /// Bộ lọc của GET /invoices (api-design mục 9), mọi trường tùy chọn. <see cref="Status"/> lặp lại được
 /// (<c>?status=ChuaThanhToan&amp;status=QuaHan</c>). <see cref="Month"/> dạng <c>YYYY-MM</c>, so với tháng của ngày đầu kỳ.
 /// <see cref="PropertyId"/> và <see cref="RoomId"/> chỉ dành cho Chủ trọ; Người thuê gửi lên thì bị bỏ qua.
+/// <see cref="SortBy"/> chỉ nhận <c>urgency</c> (không phân biệt hoa thường): hóa đơn cần trả lên đầu; bỏ trống thì kỳ mới trước.
 /// </summary>
 public record InvoiceListFilter(
     InvoiceStatus[]? Status,
     string? Month,
     long? PropertyId,
     long? RoomId,
-    InvoiceType? Type)
+    InvoiceType? Type,
+    string? SortBy = null)
 {
+    public const string SortByUrgencyValue = "urgency";
+
+    /// <summary>Có gửi <c>sortBy=urgency</c>; giá trị khác validator đã chặn bằng 400.</summary>
+    public bool SortByUrgency => string.Equals(SortBy, SortByUrgencyValue, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Ngày đầu của tháng <c>YYYY-MM</c>; sai dạng thì trả false (validator đã chặn bằng 400).</summary>
     public static bool TryParseMonth(string month, out DateOnly firstDay)
         => DateOnly.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out firstDay);
@@ -133,6 +195,7 @@ public record InvoiceDetailResponse(
     IReadOnlyList<InvoiceLineResponse> Lines,
     IReadOnlyList<PaymentReportResponse> PaymentReports,
     PaymentQrResponse? PaymentQr,
+    bool GatewayPaymentAvailable,
     DateTimeOffset? SentAt,
     DateTimeOffset? TenantConfirmedAt,
     string? ChangeRequestReason,
@@ -153,10 +216,12 @@ public record InvoiceLineResponse(
 /// <summary>Một lượt người thuê báo đã thanh toán và kết quả Chủ trọ xác nhận (api-design mục 9).</summary>
 public record PaymentReportResponse(
     long Id,
+    PaymentReportSource Source,
     decimal ReportedAmount,
-    string ProofImageUrl,
+    string? ProofImageUrl,
     DateTimeOffset ReportedAt,
     PaymentReportStatus Status,
     decimal? ConfirmedAmount,
     DateTimeOffset? ConfirmedAt,
-    string? RejectReason);
+    string? RejectReason,
+    string? PaymentCode);

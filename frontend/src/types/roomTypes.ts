@@ -50,6 +50,8 @@ export interface RoomDetail extends Omit<RoomListItem, 'coverImageUrl'> {
   serviceFees: RoomServiceFee[]
   amenities: AmenityReference[]
   images: PropertyImage[]
+  /** Chủ trọ đang bị cấm đăng tin (FR-167): mọi phòng có nút xin xem xét lại (docs/frontend-screens.md S3). */
+  isListingSuspended: boolean
   currentContractId: number | null
 }
 

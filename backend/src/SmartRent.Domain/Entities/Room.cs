@@ -53,9 +53,42 @@ public class Room
 
     /// <summary>
     /// Chủ trọ bật hoặc tắt được hiển thị, trừ khi tin đang bị Admin ẩn hoặc phòng đã lưu trữ (FR-15).
-    /// Bật hiển thị còn cần phòng có ít nhất một ảnh — service kiểm tra vì cần đếm ảnh.
+    /// Bật hiển thị còn cần phòng có ít nhất một ảnh và Chủ trọ không bị cấm đăng tin (FR-167) — service kiểm tra vì
+    /// cần đếm ảnh và đọc tài khoản.
     /// </summary>
     public bool CanChangeVisibility => !IsArchived && VisibilityStatus != RoomVisibilityStatus.DaAnBoiAdmin;
+
+    /// <summary>FR-167, FR-168: Admin ẩn được tin của phòng chưa lưu trữ và chưa bị Admin ẩn.</summary>
+    public bool CanBeHiddenByAdmin => !IsArchived && VisibilityStatus != RoomVisibilityStatus.DaAnBoiAdmin;
+
+    /// <summary>FR-167, FR-168: chuyển Đã ẩn bởi Admin; phòng rời kết quả tìm kiếm và Chủ trọ không tự bật lại được.</summary>
+    /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanBeHiddenByAdmin"/> sai — lỗi lập trình.</exception>
+    public void HideByAdmin()
+    {
+        if (!CanBeHiddenByAdmin)
+        {
+            throw new InvalidOperationException(
+                $"Phòng {Id} ở trạng thái {OccupancyStatus}, {VisibilityStatus}: không ẩn bởi Admin được.");
+        }
+
+        VisibilityStatus = RoomVisibilityStatus.DaAnBoiAdmin;
+    }
+
+    /// <summary>FR-167: Admin gỡ ẩn được tin của phòng chưa lưu trữ đang bị Admin ẩn.</summary>
+    public bool CanBeUnhiddenByAdmin => !IsArchived && VisibilityStatus == RoomVisibilityStatus.DaAnBoiAdmin;
+
+    /// <summary>FR-167: về Đã ẩn bởi Chủ trọ — phòng chưa hiển thị lại ngay, Chủ trọ tự bật lại.</summary>
+    /// <exception cref="InvalidOperationException">Gọi khi <see cref="CanBeUnhiddenByAdmin"/> sai — lỗi lập trình.</exception>
+    public void UnhideByAdmin()
+    {
+        if (!CanBeUnhiddenByAdmin)
+        {
+            throw new InvalidOperationException(
+                $"Phòng {Id} ở trạng thái {OccupancyStatus}, {VisibilityStatus}: không gỡ ẩn bởi Admin được.");
+        }
+
+        VisibilityStatus = RoomVisibilityStatus.DaAnBoiChuTro;
+    }
 
     /// <summary>
     /// FR-59: hoàn tất thanh lý thì phòng đang thuê chuyển Bảo trì — nếu cần dọn dẹp, sửa chữa — hoặc về thẳng Trống,

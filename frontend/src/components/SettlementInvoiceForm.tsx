@@ -7,6 +7,7 @@ import MoneyText from '@/components/MoneyText'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import UnitInput from '@/components/UnitInput'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
@@ -221,7 +222,7 @@ export default function SettlementInvoiceForm({
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <FieldSet className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-6">
-      <FieldLegend className="text-lg font-medium">{title}</FieldLegend>
+      <FieldLegend className="text-lg font-bold">{title}</FieldLegend>
       {children}
     </FieldSet>
   )
@@ -231,14 +232,14 @@ const METER_TEXT = {
   electricity: {
     index: 'currentElectricityIndex',
     photo: 'electricityPhoto',
-    label: 'Chỉ số điện mới (kWh)',
+    label: 'Chỉ số điện mới',
     photoLabel: 'Ảnh đồng hồ điện',
     unit: 'kWh',
   },
   water: {
     index: 'currentWaterIndex',
     photo: 'waterPhoto',
-    label: 'Chỉ số nước mới (m³)',
+    label: 'Chỉ số nước mới',
     photoLabel: 'Ảnh đồng hồ nước',
     unit: 'm³',
   },
@@ -278,8 +279,9 @@ function MeterFields({ control, kind, previous, disabled, onUploadingChange }: M
             <FieldLabel htmlFor={id}>
               {text.label} <span aria-hidden="true">*</span>
             </FieldLabel>
-            <Input
+            <UnitInput
               {...field}
+              unit={text.unit}
               id={id}
               inputMode="decimal"
               className="tabular-nums"
@@ -397,10 +399,11 @@ function LineFields({
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor={`line-amount-${id}`}>
-                Số tiền (₫) <span aria-hidden="true">*</span>
+                Số tiền <span aria-hidden="true">*</span>
               </FieldLabel>
-              <Input
+              <UnitInput
                 {...field}
+                unit="đ"
                 id={`line-amount-${id}`}
                 inputMode={category === 'DieuChinhKhac' ? 'text' : 'numeric'}
                 className="tabular-nums"
